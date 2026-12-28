@@ -122,7 +122,8 @@
                                 <ComboBox x:Name="DisplayModeCombo" Style="{StaticResource RowCombo}" SelectedIndex="0"
                                           SelectionChanged="DisplayMode_Changed">
                                     <ComboBoxItem Content="Normal (pantalla del teléfono)" Tag="normal"/>
-                                    <ComboBoxItem Content="Escritorio (Samsung DeX / Android)" Tag="desktop"/>
+                                    <ComboBoxItem Content="Escritorio de Android Mirror (apps en ventanas)" Tag="shell"/>
+                                    <ComboBoxItem Content="Escritorio de Android (experimental)" Tag="desktop"/>
                                 </ComboBox>
                                 <TextBlock Text="Modo de pantalla" Style="{StaticResource RowLabel}"/>
                             </DockPanel>

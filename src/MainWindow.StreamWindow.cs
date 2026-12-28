@@ -103,7 +103,7 @@ public partial class MainWindow
     }
 
     /// <summary>(v1.8) Teléfono del que se muestra el estado: el de la transmisión o el de las ventanas de apps.</summary>
-    private string? StatusSerial => _sessionSerial ?? _appSessions.FirstOrDefault()?.Serial;
+    private string? StatusSerial => _sessionSerial ?? _appSessions.FirstOrDefault()?.Serial ?? _shellSerial;
 
     private void EnsureStatusTimer()
     {
@@ -117,7 +117,7 @@ public partial class MainWindow
 
     private async Task RefreshPhoneStatusAsync()
     {
-        if (_statusBusy || StatusSerial is not { } serial || (_streamWindow == null && _appSessions.Count == 0)) return;
+        if (_statusBusy || StatusSerial is not { } serial || (_streamWindow == null && _appSessions.Count == 0 && _shell == null)) return;
         _statusBusy = true;
         try
         {
@@ -126,6 +126,7 @@ public partial class MainWindow
             {
                 _lastStatus = s;
                 _streamWindow?.UpdateStatus(s);
+                _shell?.UpdateStatus(s);
                 foreach (var app in _appSessions) app.UpdateStatus(s);
             }
         }
@@ -135,7 +136,7 @@ public partial class MainWindow
 
     private void CloseStreamWindow(bool reshowSettings = true)
     {
-        if (_appSessions.Count == 0) _statusTimer.Stop();   // las ventanas de apps siguen mostrando batería y volumen
+        if (_appSessions.Count == 0 && _shell == null) _statusTimer.Stop();   // las ventanas de apps siguen mostrando batería y volumen
         _gameTimer.Stop();
         CloseOverlays();
         if (_streamWindow is { } win)
@@ -158,7 +159,7 @@ public partial class MainWindow
         _mainSwiper = null;
         RefreshWheelTargets();
         // el gancho de teclado sigue si hay ventanas de apps abiertas (F8/F11 en ellas)
-        if (_appSessions.Count == 0) RemoveKeyboardHook();
+        if (_appSessions.Count == 0 && _shell == null) RemoveKeyboardHook();
 
         if (reshowSettings && _hiddenForStream && !_exiting)
         {

@@ -86,6 +86,25 @@
         <TextBlock Text="• • •" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"
                    Foreground="{DynamicResource AmText3}" Margin="0,-2,0,0"/>
     </Border>
+    <!-- (v2.0) Ventana del escritorio: barra de herramientas fina en lugar de los paneles -->
+    <Border x:Name="DesktopBar" DockPanel.Dock="Top" Visibility="Collapsed" Padding="6,2" Background="{DynamicResource AmCardBg}">
+        <StackPanel Orientation="Horizontal">
+            <Button Style="{StaticResource IconButton}" Width="34" Height="28" Content="&#xE72B;" ToolTip="Atrás" Tag="key:4" Click="Command_Click"/>
+            <Button Style="{StaticResource IconButton}" Width="34" Height="28" Content="&#xE80F;" ToolTip="Volver al inicio de la app" Tag="key:3" Click="Command_Click"/>
+            <Border Width="1" Margin="4,4" Background="{DynamicResource AmText3}" Opacity="0.4"/>
+            <Button x:Name="DeskModeButton" Style="{StaticResource IconButton}" Height="28" MinWidth="54" Padding="8,0" FontFamily="Segoe UI" FontSize="12" Content="Móvil"
+                    ToolTip="Tamaño de la app: Móvil / Tablet / PC. En Tablet y PC la app se reacomoda al tamaño de la ventana." Tag="deskmode" Click="Command_Click"/>
+            <Button Style="{StaticResource IconButton}" Width="34" Height="28" Content="&#xE7AD;" ToolTip="Girar: vertical / horizontal" Tag="rotate" Click="Command_Click"/>
+            <Button Style="{StaticResource IconButton}" Width="34" Height="28" Content="&#xE722;" ToolTip="Captura de esta app" Tag="screenshot" Click="Command_Click"/>
+            <ToggleButton x:Name="DeskRecordButton" Style="{StaticResource IconButton}" Width="34" Height="28" Content="&#xE7C8;"
+                          ToolTip="Grabar video de esta app (clic otra vez para terminar)" Tag="record" Click="Command_Click"/>
+            <Border Width="1" Margin="4,4" Background="{DynamicResource AmText3}" Opacity="0.4"/>
+            <ToggleButton x:Name="DeskPinButton" Style="{StaticResource IconButton}" Width="34" Height="28" Content="&#xE718;"
+                          ToolTip="Siempre visible (encima de las demás ventanas)" Tag="deskpin" Click="Command_Click"/>
+            <Button Style="{StaticResource IconButton}" Width="34" Height="28" Content="&#xE740;" ToolTip="Pantalla completa (F11)" Tag="fullscreen" Click="Command_Click"/>
+            <Button Style="{StaticResource IconButton}" Width="34" Height="28" Content="&#xE712;" ToolTip="Mostrar los paneles completos" Tag="deskpanels" Click="Command_Click"/>
+        </StackPanel>
+    </Border>
     <Grid x:Name="Root" Background="{DynamicResource AmStreamBg}">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto"/>

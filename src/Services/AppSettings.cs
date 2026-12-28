@@ -143,6 +143,7 @@ public sealed class AppSettings
     public Dictionary<string, SavedPlacement> AppWindowPlacementsV18 { get; set; } = [];
     public string CameraFacing { get; set; } = "back";
     public HashSet<string> AppVdNoDecorSerials { get; set; } = [];   // (v1.9.2) teléfonos que necesitan la pantalla virtual sin decoraciones (p. ej. Samsung)
+    public Dictionary<string, string> AppWindowModes { get; set; } = [];   // (v2.0) por app: phone | tablet | pc (la app se reacomoda al tamaño de la ventana)
     public Dictionary<string, int> CameraOrientation { get; set; } = [];   // (v1.9) giro recordado por cámara (front / back)
     // (v1.9) Actualización automática desde GitHub
     public bool UpdateCheckOnStart { get; set; } = true;     // buscar al iniciar (y preguntar)

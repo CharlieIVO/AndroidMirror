@@ -12,6 +12,10 @@ No necesita instalación: descomprime **toda** la carpeta y abre `AndroidMirror.
 La app se **actualiza sola desde estos Releases**: al abrirla busca una versión nueva y te pregunta si quieres instalarla
 (se puede cambiar a "automática" en *Configuración → General → Actualización*). También puedes actualizar a mano con un `.zip`.
 
+## Escritorio de Android Mirror
+
+Un escritorio tipo Samsung DeX / Windows hecho por la app: barra de tareas con Inicio, apps fijadas y abiertas, bandeja con reloj, batería y ajustes rápidos, y cada app en su propia ventana de Windows. Botón **Móvil / Tablet / PC** para que la app se reacomode al tamaño de la ventana. Se abre desde *Transmisión → Modo de pantalla → Escritorio de Android Mirror* o desde el ícono de la bandeja.
+
 ## Preparar el teléfono (una sola vez)
 
 1. *Ajustes → Acerca del teléfono →* toca 7 veces **Número de compilación** (Xiaomi: **Versión de HyperOS / MIUI**).

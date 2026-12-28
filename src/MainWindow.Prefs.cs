@@ -240,6 +240,7 @@ public partial class MainWindow
         _tray.StartRequested += () => Dispatcher.BeginInvoke(async () => await StartStreamAsync());
         _tray.FilesRequested += () => Dispatcher.BeginInvoke(OpenFileManager);
         _tray.AppsRequested += () => Dispatcher.BeginInvoke(OpenAppsWindow);
+        _tray.ShellRequested += () => Dispatcher.BeginInvoke(async () => { if (_shell != null) return; if (TryGetReadySerial(out var sr)) await OpenShellAsync(sr); });
         _tray.CameraRequested += () => Dispatcher.BeginInvoke(OpenCameraWindow);
         _tray.NotificationClicked += tag => Dispatcher.BeginInvoke(() => OnPhoneNotificationClicked(tag));
         _tray.StopRequested += () => Dispatcher.BeginInvoke(StopStream);

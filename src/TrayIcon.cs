@@ -7,12 +7,13 @@ namespace AndroidMirror;
 public sealed class TrayIcon : IDisposable
 {
     private readonly WinForms.NotifyIcon _icon;
-    private readonly WinForms.ToolStripMenuItem _open, _start, _stop, _exit, _files, _apps, _camera;
+    private readonly WinForms.ToolStripMenuItem _open, _start, _stop, _exit, _files, _apps, _camera, _shell;
     private object? _balloonTag;
 
     public event Action? FilesRequested;   // (v1.7) administrador de archivos
     public event Action? AppsRequested;    // (v1.7) apps del teléfono en ventanas
     public event Action? CameraRequested;  // (v1.8) cámara del teléfono
+    public event Action? ShellRequested;   // (v2.0) escritorio de Android Mirror
     /// <summary>(v1.8) Clic en una notificación del teléfono mostrada en Windows (tag = la que se mostró).</summary>
     public event Action<object>? NotificationClicked;
     public event Action? OpenRequested;
@@ -29,6 +30,8 @@ public sealed class TrayIcon : IDisposable
         _files = new WinForms.ToolStripMenuItem();
         _apps = new WinForms.ToolStripMenuItem();
         _camera = new WinForms.ToolStripMenuItem();
+        _shell = new WinForms.ToolStripMenuItem();
+        _shell.Click += (_, _) => ShellRequested?.Invoke();
         _camera.Click += (_, _) => CameraRequested?.Invoke();
         _files.Click += (_, _) => FilesRequested?.Invoke();
         _apps.Click += (_, _) => AppsRequested?.Invoke();
@@ -40,7 +43,7 @@ public sealed class TrayIcon : IDisposable
 
         var menu = new WinForms.ContextMenuStrip();
         menu.Items.AddRange([_open, new WinForms.ToolStripSeparator(), _start, _stop, new WinForms.ToolStripSeparator(),
-                             _apps, _files, _camera, new WinForms.ToolStripSeparator(), _exit]);
+                             _shell, _apps, _files, _camera, new WinForms.ToolStripSeparator(), _exit]);
 
         _icon = new WinForms.NotifyIcon
         {
@@ -83,6 +86,7 @@ public sealed class TrayIcon : IDisposable
         _files.Enabled = deviceReady;
         _apps.Enabled = deviceReady;
         _camera.Enabled = deviceReady;
+        _shell.Enabled = deviceReady;
         _icon.Text = streaming ? "Android Mirror ●" : "Android Mirror";
     }
 
@@ -95,6 +99,7 @@ public sealed class TrayIcon : IDisposable
         _files.Text = Loc.T("📁 Archivos del teléfono");
         _apps.Text = Loc.T("📱 Apps del teléfono");
         _camera.Text = Loc.T("📷 Cámara del teléfono");
+        _shell.Text = Loc.T("🖥 Escritorio de Android Mirror");
     }
 
     public void ShowBalloon(string text)

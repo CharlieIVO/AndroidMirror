@@ -128,6 +128,15 @@ public partial class MainWindow
             return;
         }
         if (cmd == "camera") { OpenCameraWindow(); return; }
+        if (cmd == "shell") { if (TryGetReadySerial(out var shs)) await OpenShellAsync(shs); return; }
+        if (cmd == "shellclose") { CloseShell(closeApps: true); return; }
+        if (cmd.StartsWith("shellclick:")) { await ShellItemClickedAsync(cmd[11..]); return; }
+        if (cmd == "shelldesk") { ShellShowDesktop(); return; }
+        if (cmd == "shellstate")
+        {
+            Log($"[prueba] escritorio={_shell != null} apps={string.Join(",", _appSessions.Select(a => a.Package + (a.Window.WindowState == System.Windows.WindowState.Minimized ? "(min)" : a.Window.IsActive ? "(act)" : "") + (a.Window.IsDesktopStyle ? "[esc]" : "")))}");
+            return;
+        }
         if (cmd == "camera:close") { _cameraWindow?.Close(); return; }
         if (cmd == "appsscroll" && _appsView?.Scroller is { } sv)   // desplaza la sección Apps y mide los cuadros de WPF
         {

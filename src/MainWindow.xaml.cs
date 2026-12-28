@@ -142,6 +142,7 @@ public partial class MainWindow : Window
         // (v1.7) Las apps abiertas en ventanas regresan a la pantalla del teléfono
         try { await StopQuickRecordingAsync().WaitAsync(TimeSpan.FromSeconds(8)); } catch { /* ignorar */ }
         CloseAppWindows();
+        CloseShell(closeApps: false);
         _cameraWindow?.Close();
         _filesView?.CancelTransfers();
         StopNotificationWatcher();

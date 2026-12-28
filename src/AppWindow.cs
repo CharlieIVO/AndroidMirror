@@ -29,6 +29,9 @@ public sealed class AppSession
 
     public StreamWindow Window { get; }
     public string Package => _app.Package;
+    public string Name => _app.Name;
+    /// <summary>(v2.0) Abierta desde el escritorio: con barra de título y una barra de herramientas, sin paneles ni modo inmersivo.</summary>
+    public bool DesktopStyle { get; init; }
     public string Serial { get; }
     public int DisplayId => _session?.VirtualDisplayId ?? 0;
 
@@ -53,6 +56,7 @@ public sealed class AppSession
         _phone = phoneSize.W > 0 ? (Math.Min(phoneSize.W, phoneSize.H), Math.Max(phoneSize.W, phoneSize.H)) : (1080, 2400);
         _landscape = settings.AppWindowLandscape.TryGetValue(app.Package, out var l) && l;
         _noDecor = settings.AppVdNoDecorSerials.Contains(serial);
+        _mode = settings.AppWindowModes.TryGetValue(app.Package, out var savedMode) && savedMode is "tablet" or "pc" ? savedMode : "phone";
         _swiper = new WheelSwiper(EnsureControlAsync);
 
         var win = new StreamWindow();
@@ -83,6 +87,22 @@ public sealed class AppSession
             _settings.Save();
         };
         win.CommandRequested += cmd => _ = HandleAsync(cmd);
+        win.SetModeLabel(ModeLabel(_mode));
+        // Tablet / PC: al terminar de cambiar el tamaño de la ventana la app se reacomoda (la pantalla virtual toma el nuevo tamaño)
+        _resizeTimer.Tick += async (_, _) =>
+        {
+            _resizeTimer.Stop();
+            if (_mode == "phone" || _closing || _restarting || win.IsFullScreen) return;
+            if (System.Windows.Input.Mouse.LeftButton == System.Windows.Input.MouseButtonState.Pressed) { _resizeTimer.Start(); return; }   // aún arrastrando el borde
+            var c = ComputeCustom();
+            if (Math.Abs(c.W - _custom.W) > _custom.W * 0.10 || Math.Abs(c.H - _custom.H) > _custom.H * 0.10)
+            {
+                _custom = c;
+                win.ContentAspect = (double)c.W / c.H;
+                await RestartAsync();
+            }
+        };
+        win.SizeChanged += (_, _) => { if (_mode != "phone" && win.IsLoaded) { _resizeTimer.Stop(); _resizeTimer.Start(); } };
         win.VolumeRequested += v => VolumeRequested?.Invoke(v);
         win.FilesDropped += files => _ = SendFilesAsync(files);
         var placed = settings.AppWindowPlacementsV18.TryGetValue(app.Package, out var placement);
@@ -92,7 +112,9 @@ public sealed class AppSession
         {
             // (v1.8.1) Inmersivo por defecto (salvo que esa app la hayas dejado con paneles). Se aplica cuando la
             // ventana ya terminó de acomodarse (la posición guardada se aplica en dos pasadas; si no, la deshacía).
+            if (DesktopStyle) win.SetDesktopStyle(true);
             // (v1.9.1) Siempre abre en inmersivo (el modo con paneles es solo temporal: doble clic en • • •)
+            else
             {
                 var announce = _settings.ImmersiveHintCount < 3;
                 if (announce) { _settings.ImmersiveHintCount++; _settings.Save(); }
@@ -120,8 +142,30 @@ public sealed class AppSession
     }
 
     /// <summary>Tamaño de la pantalla virtual: ancho 1080 en vertical (las apps se ven como en el teléfono).</summary>
+    // (v2.0) Modo de la ventana: phone = pantalla de 1080 px de ancho escalada a la ventana; tablet / pc = la pantalla virtual
+    // toma el tamaño de la ventana y la app se reacomoda (diseño de tablet / escritorio al agrandarla)
+    private string _mode = "phone";
+    private (int W, int H, int Dpi) _custom;
+    private readonly System.Windows.Threading.DispatcherTimer _resizeTimer = new() { Interval = TimeSpan.FromMilliseconds(900) };
+
+    public static string ModeLabel(string mode) => mode switch { "tablet" => Loc.T("Tablet"), "pc" => Loc.T("PC"), _ => Loc.T("Móvil") };
+
+    /// <summary>Tamaño de la pantalla virtual según el tamaño actual de la ventana (múltiplos de 8, máx. 1920×1200) y su densidad.</summary>
+    private (int W, int H, int Dpi) ComputeCustom()
+    {
+        var (pw, ph) = Window.ScreenAreaPixels();
+        if (pw < 240 || ph < 240) return _custom.W > 0 ? _custom : (1280, 800, 200);
+        var k = Math.Min(1.0, Math.Min(1920.0 / pw, 1200.0 / ph));
+        var w = Math.Max(320, (int)Math.Round(pw * k / 8) * 8);
+        var h = Math.Max(320, (int)Math.Round(ph * k / 8) * 8);
+        // lado menor en dp: 480 (tablet) o 600 (PC, más contenido) para que Android use su diseño grande sin texto diminuto
+        var dpi = Math.Clamp((int)Math.Round(Math.Min(w, h) * 160.0 / (_mode == "pc" ? 600 : 480)), 120, 320);
+        return (w, h, dpi);
+    }
+
     private (int W, int H, int Dpi) DisplaySize()
     {
+        if (_mode != "phone" && _custom.W > 0) return _custom;
         var w = 1080;
         var h = (int)Math.Round(_phone.H * (1080.0 / _phone.W) / 8) * 8;
         return _landscape ? (h, w, 420) : (w, h, 420);
@@ -141,6 +185,7 @@ public sealed class AppSession
 
     private async Task StartAsync()
     {
+        if (_mode != "phone") _custom = ComputeCustom();
         var (w, h, dpi) = DisplaySize();
         Window.ContentAspect = (double)w / h;
         try
@@ -293,7 +338,24 @@ public sealed class AppSession
                 case "key:187":   // □ = abrir otra app
                     PhoneCommand?.Invoke("apps");
                     return;
+                case "deskmode":
+                    _mode = _mode switch { "phone" => "tablet", "tablet" => "pc", _ => "phone" };
+                    _settings.AppWindowModes[_app.Package] = _mode;
+                    _settings.Save();
+                    Window.SetModeLabel(ModeLabel(_mode));
+                    var normal = !Window.IsFullScreen && Window.WindowState == WindowState.Normal;
+                    if (_mode == "phone")
+                    {
+                        Window.ContentAspect = 1.0 / Ratio();
+                        if (normal) Window.RotateKeepingMonitor(Ratio());
+                    }
+                    else if (normal) Window.SetScreenAreaPixels(_mode == "pc" ? 1280 : 1100, _mode == "pc" ? 800 : 700);
+                    if (_mode != "phone") { _custom = ComputeCustom(); Window.ContentAspect = (double)_custom.W / _custom.H; }
+                    Window.ShowToast(Loc.F("Tamaño de la app: {0}", ModeLabel(_mode)));
+                    await RestartAsync();
+                    return;
                 case "rotate":
+                    if (_mode != "phone") { Window.ShowToast(Loc.T("En modo Tablet / PC la app se reacomoda sola: cambia el tamaño de la ventana")); return; }
                     _landscape = !_landscape;
                     _settings.AppWindowLandscape[_app.Package] = _landscape;
                     _settings.Save();
@@ -395,6 +457,7 @@ public sealed class AppSession
                 _recTimer.Stop();
                 try { RecordingFinished(await _recorder.StopAsync()); } catch { /* ignorar */ }
             }
+            _resizeTimer.Stop();
             if (Window.IsFullScreen) Window.ToggleFullScreen();
             if (WindowPlacementHelper.Capture(Window) is { } p)
             {

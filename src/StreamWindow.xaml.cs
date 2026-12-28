@@ -88,6 +88,56 @@ public partial class StreamWindow : Window
 
     // ---------------------------------------------------------------- Sin bordes
 
+    // ---------------------------------------------------------------- (v2.0) Estilo escritorio
+
+    private bool _desktopStyle;
+    public bool IsDesktopStyle => _desktopStyle;
+
+    /// <summary>
+    /// Ventana del escritorio de Android Mirror: barra de título normal (mover, minimizar, maximizar, cerrar), una barra de
+    /// herramientas fina y sin paneles. El botón "⋯" de la barra muestra los paneles completos.
+    /// </summary>
+    public void SetDesktopStyle(bool on)
+    {
+        if (on == _desktopStyle) return;
+        var before = on ? (0.0, 0.0, 0.0) : PanelSizes();
+        _desktopStyle = on;
+        UpdateDesktopBar();
+        ApplyPanels(animate: !on);
+        if (!on) CompensateWindowSize(before);
+        RefocusScreenSoon();
+    }
+
+    public void SetModeLabel(string text) => DeskModeButton.Content = text;
+
+    /// <summary>Tamaño en píxeles reales del área donde se ve la app (la pantalla virtual toma este tamaño en modo Tablet / PC).</summary>
+    public (int W, int H) ScreenAreaPixels()
+    {
+        UpdateLayout();
+        var d = VisualTreeHelper.GetDpi(this);
+        return ((int)Math.Round(ScreenArea.ActualWidth * d.DpiScaleX), (int)Math.Round(ScreenArea.ActualHeight * d.DpiScaleY));
+    }
+
+    /// <summary>Cambia el tamaño de la ventana para que el área de la app mida (w × h) píxeles, sin salirse del monitor actual.</summary>
+    public void SetScreenAreaPixels(int w, int h)
+    {
+        if (PresentationSource.FromVisual(this) == null) return;
+        var d = VisualTreeHelper.GetDpi(this);
+        var cur = ScreenAreaPixels();
+        var wa = System.Windows.Forms.Screen.FromHandle(Handle).WorkingArea;
+        double areaL = wa.Left / d.DpiScaleX, areaT = wa.Top / d.DpiScaleY, areaW = wa.Width / d.DpiScaleX, areaH = wa.Height / d.DpiScaleY;
+        double nw = Math.Min(Width + (w - cur.W) / d.DpiScaleX, areaW * 0.98);
+        double nh = Math.Min(Height + (h - cur.H) / d.DpiScaleY, areaH * 0.98);
+        double cx = Left + Width / 2, cy = Top + Height / 2;
+        Width = Math.Max(MinWidth, nw);
+        Height = Math.Max(MinHeight, nh);
+        Left = Math.Clamp(cx - Width / 2, areaL, Math.Max(areaL, areaL + areaW - Width));
+        Top = Math.Clamp(cy - Height / 2, areaT, Math.Max(areaT, areaT + areaH - Height));
+    }
+
+    private void UpdateDesktopBar() =>
+        DesktopBar.Visibility = _desktopStyle && !_immersive && !_fullScreen ? Visibility.Visible : Visibility.Collapsed;
+
     /// <summary>Botón ⧉: ventana sin bordes (sin barra de título, con paneles). Se mueve con la línea • • • de arriba.</summary>
     public void ToggleBorderless()
     {
@@ -163,6 +213,7 @@ public partial class StreamWindow : Window
         MinHeight = on ? 180 : 320;
         BorderlessButton.IsChecked = _borderless;
         ImmersiveBar.Visibility = (on || _borderless) && !_fullScreen ? Visibility.Visible : Visibility.Collapsed;
+        UpdateDesktopBar();
         // un margen delgado alrededor deja agarrar las orillas para cambiar el tamaño
         ScreenArea.Margin = on ? new Thickness(5, 0, 5, 5) : new Thickness(8);
         if (!_fullScreen) ApplyBorderlessChrome(on || _borderless);
@@ -244,6 +295,7 @@ public partial class StreamWindow : Window
     public void SetRecording(bool on, TimeSpan elapsed)
     {
         RecordButton.IsChecked = on;
+        DeskRecordButton.IsChecked = on;
         RecordButton.Foreground = on ? (Brush)FindResource("AmDanger") : (Brush)FindResource("AmText");
         RecordChip.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         RecordText.Text = elapsed.TotalHours >= 1 ? elapsed.ToString(@"h\:mm\:ss") : elapsed.ToString(@"mm\:ss");
@@ -529,7 +581,7 @@ public partial class StreamWindow : Window
 
     private void ApplyPanels(bool animate)
     {
-        var showAll = !_fullScreen && !_immersive;   // inmersivo: ni paneles ni pestañas
+        var showAll = !_fullScreen && !_immersive && !_desktopStyle;   // inmersivo / escritorio: ni paneles ni pestañas
         Set(LeftPanel, LeftTab, showAll && _left, showAll);
         Set(RightPanel, RightTab, showAll && _right, showAll);
         Set(BottomPanel, BottomTab, showAll && _bottom, showAll);
@@ -565,6 +617,7 @@ public partial class StreamWindow : Window
             _fullScreen = true;
             ApplyPanels(animate: false);
             ImmersiveBar.Visibility = Visibility.Collapsed;
+            DesktopBar.Visibility = Visibility.Collapsed;
             if (_borderless || _immersive) ApplyBorderlessChrome(false);   // la pantalla completa usa su propio estilo
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
@@ -579,6 +632,7 @@ public partial class StreamWindow : Window
             ResizeMode = ResizeMode.CanResize;
             if (_borderless || _immersive) ApplyBorderlessChrome(true);    // regresa sin bordes si así estaba
             if (_immersive || _borderless) ImmersiveBar.Visibility = Visibility.Visible;
+            UpdateDesktopBar();
             WindowState = WindowState.Normal;
             Left = _savedBounds.Left;
             Top = _savedBounds.Top;
@@ -723,6 +777,8 @@ public partial class StreamWindow : Window
         if (cmd == "fullscreen") { ToggleFullScreen(); return; }
         if (cmd == "borderless") { ToggleBorderless(); return; }
         if (cmd == "pin") { Topmost = PinButton.IsChecked == true; return; }
+        if (cmd == "deskpin") { Topmost = DeskPinButton.IsChecked == true; return; }
+        if (cmd == "deskpanels") { SetDesktopStyle(false); return; }
         // Los botones de estado (gamepad, táctil, pantalla) los actualiza la app cuando el cambio se confirma
         if (sender is ToggleButton t) t.IsChecked = !t.IsChecked;
         CommandRequested?.Invoke(cmd);

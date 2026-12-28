@@ -17,6 +17,8 @@ public partial class MainWindow
     private async Task StartStreamAsync()
     {
         if (!TryGetReadySerial(out var serial) || _session?.IsRunning == true) return;
+        // (v2.0) Escritorio de Android Mirror: no hay transmisión completa, sino barra de tareas + apps en ventanas
+        if (TagOf(DisplayModeCombo, "normal") == "shell") { await OpenShellAsync(serial); return; }
         var device = SelectedDevice!;
         await LoadProfileForSelectedAsync();
         SaveCurrentProfile();

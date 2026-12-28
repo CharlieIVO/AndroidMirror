@@ -23,6 +23,15 @@ public partial class MainWindow
     private AppsView AppsSection()
     {
         if (_appsView != null) return _appsView;
+        var view = CreateAppsView();
+        AppsHost.Content = view;
+        _appsView = view;
+        return view;
+    }
+
+    /// <summary>Crea una vista de apps con todos sus eventos conectados (sección Apps y menú Inicio del escritorio).</summary>
+    private AppsView CreateAppsView()
+    {
         var view = new AppsView(_settings);
         view.OpenInWindow += (app, icon) => _ = Safe(() => OpenAppInWindowAsync(view.Serial, app, icon));
         view.OpenOnPhone += app => _ = Safe(() => StartAppAsync(view.Serial, app));
@@ -44,8 +53,6 @@ public partial class MainWindow
             _settings.Save();
             foreach (var i in _iconsBySerial.Values) i.Enabled = on;
         };
-        AppsHost.Content = view;
-        _appsView = view;
         return view;
     }
 
@@ -101,7 +108,7 @@ public partial class MainWindow
             _phoneSizes[serial] = size;
         }
         var s = new AppSession(_adb, _settings, serial, ScrcpyExe, AdbExe, Path.Combine(_toolsDir, "scrcpy-server"),
-                               app, icon, size, AppWindowMaxSize(serial), LogFromAnyThread);
+                               app, icon, size, AppWindowMaxSize(serial), LogFromAnyThread) { DesktopStyle = _shell != null };
         s.PhoneCommand += cmd => _ = Safe(() => HandleAppPhoneCommandAsync(s, cmd));
         s.VolumeRequested += v => _ = Safe(() => SetVolumeAsync(v));
         s.Attached += RefreshWheelTargets;
@@ -110,8 +117,9 @@ public partial class MainWindow
         {
             _appSessions.Remove(s);
             RefreshWheelTargets();
+            ShellRefresh();
             Log(Loc.F("↩ {0} regresó a la pantalla del teléfono.", app.Name));
-            if (_appSessions.Count == 0 && _streamWindow == null)
+            if (_appSessions.Count == 0 && _streamWindow == null && _shell == null)
             {
                 RemoveKeyboardHook();
                 _statusTimer.Stop();
@@ -125,6 +133,10 @@ public partial class MainWindow
         // (v1.8.2) Brillo por software: mismas preferencias que la transmisión principal
         s.Window.SetBrightness(_settings.Brightness);
         _ = RefreshPhoneStatusAsync();
+        s.Window.Activated += (_, _) => ShellRefresh();
+        s.Window.Deactivated += (_, _) => { _shellLastDeact = (s.Package, DateTime.Now); ShellRefresh(); };
+        s.Window.StateChanged += (_, _) => ShellRefresh();
+        ShellRefresh();
         Log(Loc.F("▶ Abriendo {0} en su propia ventana…", app.Name));
         // Si el ícono real aún no estaba listo, la ventana lo toma en cuanto se extraiga (barra de tareas incluida)
         IconsFor(serial).Request(app.Package, img => { if (s.Window.IsLoaded) s.Window.Icon = img; });
