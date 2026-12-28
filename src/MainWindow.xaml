@@ -1,0 +1,710 @@
+<Window x:Class="AndroidMirror.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:AndroidMirror"
+        Title="Android Mirror" Icon="app.ico" Height="700" Width="1000" MinHeight="520" MinWidth="820"
+        FontSize="13" WindowStartupLocation="CenterScreen" AllowDrop="True"
+        Closing="Window_Closing" Drop="Window_Drop" DragOver="Window_DragOver">
+    <Window.Resources>
+        <local:InverseBoolConverter x:Key="InverseBool"/>
+        <Style x:Key="Row" TargetType="DockPanel">
+            <Setter Property="Margin" Value="0,3"/>
+            <Setter Property="LastChildFill" Value="True"/>
+        </Style>
+        <Style x:Key="RowCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Width" Value="250"/>
+            <Setter Property="DockPanel.Dock" Value="Right"/>
+        </Style>
+        <Style x:Key="Page" TargetType="ScrollViewer">
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Setter Property="Padding" Value="32,26,32,10"/>
+        </Style>
+        <Style x:Key="NavIcon" TargetType="TextBlock" BasedOn="{StaticResource Icon}">
+            <Setter Property="Width" Value="22"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="Margin" Value="0,0,10,0"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="260"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ======================= BARRA LATERAL ======================= -->
+        <Border x:Name="SidebarBorder" Background="{DynamicResource AmSidebarBg}">
+            <DockPanel Margin="14,18,14,14">
+                <!-- Encabezado -->
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4,0,0,16">
+                    <!-- (v1.8) Ícono en alta resolución (1024 px reducido con buena calidad): nítido a cualquier escala -->
+                    <Image Width="36" Height="36" Margin="0,0,11,0" RenderOptions.BitmapScalingMode="HighQuality">
+                        <Image.Source>
+                            <BitmapImage UriSource="pack://application:,,,/Assets/icon-cristal-1024.png" DecodePixelWidth="144"/>
+                        </Image.Source>
+                    </Image>
+                    <StackPanel VerticalAlignment="Center">
+                        <!-- "Android" con peso y "Mirror" ligero en el color de acento: minimalista y elegante -->
+                        <TextBlock FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="19" Margin="0,-2,0,0"
+                                   TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType">
+                            <Run Text="Android" FontWeight="SemiBold"/><Run Text=" Mirror" FontWeight="Light" Foreground="{DynamicResource AmAccent}"/>
+                        </TextBlock>
+                        <TextBlock x:Name="VersionText" Style="{StaticResource Muted}" FontSize="11" Margin="1,0,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Dispositivo -->
+                <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="12" Margin="0,0,0,14">
+                    <StackPanel>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="32" Height="32" Margin="6,0,0,0"
+                                    Content="&#xE72C;" FontSize="13" ToolTip="Buscar dispositivos" Click="Refresh_Click"/>
+                            <ComboBox x:Name="DeviceCombo" SelectionChanged="DeviceCombo_SelectionChanged"/>
+                        </DockPanel>
+                        <DockPanel Margin="2,6,0,0">
+                            <Ellipse x:Name="DeviceDot" DockPanel.Dock="Left" Width="8" Height="8" Margin="0,5,8,0"
+                                     VerticalAlignment="Top" Fill="{DynamicResource AmText3}"/>
+                            <TextBlock x:Name="DeviceStatusText" Style="{StaticResource Muted}"
+                                       Text="Conecta tu teléfono por USB con la depuración USB activada."/>
+                        </DockPanel>
+                        <!-- Botón principal: Iniciar ↔ Detener ocupan el mismo lugar, grandes y siempre visibles -->
+                        <Grid Margin="0,14,0,2">
+                            <Button x:Name="StartButton" Style="{StaticResource HeroButton}" Click="Start_Click"
+                                    ToolTip="Transmitir la pantalla del teléfono">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE768;" FontSize="16" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Iniciar transmisión" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="StopButton" Style="{StaticResource HeroDangerButton}" Click="Stop_Click"
+                                    Visibility="Collapsed" ToolTip="Detener la transmisión y restaurar el teléfono">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE71A;" FontSize="15" Margin="0,0,10,0"/>
+                                    <TextBlock Text="Detener transmisión" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Secciones -->
+                <ListBox x:Name="NavList" Background="Transparent" BorderThickness="0" SelectedIndex="0"
+                         ItemContainerStyle="{StaticResource NavItem}" SelectionChanged="NavList_SelectionChanged"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBoxItem Tag="PageStream"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE714;"/><TextBlock Text="Transmisión"/></StackPanel></ListBoxItem>
+                    <ListBoxItem Tag="PageDisplay"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE7F4;"/><TextBlock Text="Pantalla del teléfono"/></StackPanel></ListBoxItem>
+                    <ListBoxItem Tag="PageFiles"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE8B7;"/><TextBlock Text="Archivos"/></StackPanel></ListBoxItem>
+                    <ListBoxItem Tag="PageApps"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE71D;"/><TextBlock Text="Apps"/></StackPanel></ListBoxItem>
+                    <ListBoxItem Tag="PageGames"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE7FC;"/><TextBlock Text="Juegos y gamepad"/></StackPanel></ListBoxItem>
+                    <ListBoxItem Tag="PageConnection"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE701;"/><TextBlock Text="Conexión"/></StackPanel></ListBoxItem>
+                    <ListBoxItem Tag="PageTools"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE90F;"/><TextBlock Text="Herramientas"/></StackPanel></ListBoxItem>
+                    <ListBoxItem Tag="PageAppearance"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE790;"/><TextBlock Text="Apariencia"/></StackPanel></ListBoxItem>
+                    <ListBoxItem Tag="PageGeneral"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE713;"/><TextBlock Text="General"/></StackPanel></ListBoxItem>
+                    <ListBoxItem Tag="PageActivity"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE9D9;"/><TextBlock Text="Actividad"/></StackPanel></ListBoxItem>
+                    <ListBoxItem Tag="PageHelp"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource NavIcon}" Text="&#xE897;"/><TextBlock Text="Ayuda"/></StackPanel></ListBoxItem>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <!-- ======================= CONTENIDO ======================= -->
+        <Grid x:Name="ContentArea" Grid.Column="1" Background="{DynamicResource AmWindowBg}">
+
+            <!-- ============ TRANSMISIÓN ============ -->
+            <ScrollViewer x:Name="PageStream" Style="{StaticResource Page}" Visibility="Visible">
+                <StackPanel MaxWidth="720">
+                    <TextBlock Text="Transmisión" Style="{StaticResource PageTitle}"/>
+
+                    <TextBlock Text="Modo" Style="{StaticResource SectionHeader}"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel Style="{StaticResource Row}">
+                                <ComboBox x:Name="DisplayModeCombo" Style="{StaticResource RowCombo}" SelectedIndex="0"
+                                          SelectionChanged="DisplayMode_Changed">
+                                    <ComboBoxItem Content="Normal (pantalla del teléfono)" Tag="normal"/>
+                                    <ComboBoxItem Content="Escritorio (Samsung DeX / Android)" Tag="desktop"/>
+                                </ComboBox>
+                                <TextBlock Text="Modo de pantalla" Style="{StaticResource RowLabel}"/>
+                            </DockPanel>
+                            <StackPanel x:Name="DesktopOptions" Visibility="Collapsed">
+                                <Border Style="{StaticResource RowSeparator}"/>
+                                <DockPanel Style="{StaticResource Row}">
+                                    <ComboBox x:Name="DesktopResCombo" Style="{StaticResource RowCombo}" SelectedIndex="0">
+                                        <ComboBoxItem Content="1920 × 1080 (Full HD)" Tag="1920x1080"/>
+                                        <ComboBoxItem Content="2560 × 1440 (QHD)" Tag="2560x1440"/>
+                                        <ComboBoxItem Content="1600 × 900" Tag="1600x900"/>
+                                        <ComboBoxItem Content="1280 × 720 (HD)" Tag="1280x720"/>
+                                        <ComboBoxItem Content="2560 × 1080 (ultra panorámico)" Tag="2560x1080"/>
+                                    </ComboBox>
+                                    <TextBlock Text="Resolución del escritorio" Style="{StaticResource RowLabel}"/>
+                                </DockPanel>
+                                <Border Style="{StaticResource RowSeparator}"/>
+                                <DockPanel Style="{StaticResource Row}">
+                                    <ComboBox x:Name="DesktopScaleCombo" Style="{StaticResource RowCombo}" SelectedIndex="1">
+                                        <ComboBoxItem Content="Pequeño (más espacio)" Tag="small"/>
+                                        <ComboBoxItem Content="Mediano" Tag="medium"/>
+                                        <ComboBoxItem Content="Grande" Tag="large"/>
+                                    </ComboBox>
+                                    <TextBlock Text="Tamaño de textos e iconos" Style="{StaticResource RowLabel}"/>
+                                </DockPanel>
+                                <Border Style="{StaticResource RowSeparator}"/>
+                                <CheckBox x:Name="DesktopForceAndroidCheck" IsChecked="True"
+                                          Content="Activar el escritorio de Android en teléfonos que no son Samsung (experimental)"/>
+                                <TextBlock x:Name="DesktopInfoText" Style="{StaticResource Muted}" Margin="0,4,0,2"
+                                           Text="Samsung: requiere One UI 8 o superior. Otros: Android 16+ con modo escritorio. El teléfono sigue usable por separado."/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="Video" Style="{StaticResource SectionHeader}"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel Style="{StaticResource Row}">
+                                <ComboBox x:Name="ResolutionCombo" Style="{StaticResource RowCombo}" SelectedIndex="0">
+                                    <ComboBoxItem Content="Automática (según tu monitor)" Tag="auto"
+                                                  ToolTip="Usa la resolución de tu monitor más grande: se ve igual de nítido con menos retraso y menos trabajo para el teléfono y la PC"/>
+                                    <ComboBoxItem Content="Nativa" Tag="0"/>
+                                    <ComboBoxItem Content="1920 px" Tag="1920"/>
+                                    <ComboBoxItem Content="1600 px" Tag="1600"/>
+                                    <ComboBoxItem Content="1280 px" Tag="1280"/>
+                                    <ComboBoxItem Content="1024 px" Tag="1024"/>
+                                    <ComboBoxItem Content="800 px" Tag="800"/>
+                                </ComboBox>
+                                <TextBlock Text="Resolución video" Style="{StaticResource RowLabel}"
+                                           ToolTip="Tamaño del video transmitido a la PC (no cambia la pantalla del teléfono)"/>
+                            </DockPanel>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <DockPanel Style="{StaticResource Row}">
+                                <ComboBox x:Name="BitrateCombo" Style="{StaticResource RowCombo}" SelectedIndex="1">
+                                    <ComboBoxItem Content="4 Mbps" Tag="4"/>
+                                    <ComboBoxItem Content="8 Mbps" Tag="8"/>
+                                    <ComboBoxItem Content="16 Mbps" Tag="16"/>
+                                    <ComboBoxItem Content="24 Mbps" Tag="24"/>
+                                </ComboBox>
+                                <TextBlock Text="Calidad (bitrate)" Style="{StaticResource RowLabel}"/>
+                            </DockPanel>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <DockPanel Style="{StaticResource Row}">
+                                <ComboBox x:Name="FpsCombo" Style="{StaticResource RowCombo}" SelectedIndex="1">
+                                    <ComboBoxItem Content="30" Tag="30"/>
+                                    <ComboBoxItem Content="60" Tag="60"/>
+                                    <ComboBoxItem Content="90" Tag="90"/>
+                                    <ComboBoxItem Content="120" Tag="120"/>
+                                </ComboBox>
+                                <TextBlock Text="FPS máx." Style="{StaticResource RowLabel}"/>
+                            </DockPanel>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <DockPanel Style="{StaticResource Row}">
+                                <ComboBox x:Name="VideoCodecCombo" Style="{StaticResource RowCombo}" SelectedIndex="0">
+                                    <ComboBoxItem Content="H.264 (compatible)" Tag="h264"/>
+                                    <ComboBoxItem Content="H.265 (más calidad)" Tag="h265"
+                                                  ToolTip="Mejor imagen con el mismo bitrate. Recomendado en teléfonos recientes."/>
+                                </ComboBox>
+                                <TextBlock Text="Códec de video" Style="{StaticResource RowLabel}"/>
+                            </DockPanel>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <DockPanel Style="{StaticResource Row}">
+                                <ComboBox x:Name="VideoBufferCombo" Style="{StaticResource RowCombo}" SelectedIndex="0"
+                                          ToolTip="Un pequeño retraso suaviza los saltos de imagen (animaciones entrecortadas)">
+                                    <ComboBoxItem Content="Mínima latencia" Tag="0"/>
+                                    <ComboBoxItem Content="Suave (+50 ms)" Tag="50"/>
+                                    <ComboBoxItem Content="Muy suave (+100 ms)" Tag="100"/>
+                                </ComboBox>
+                                <TextBlock Text="Fluidez" Style="{StaticResource RowLabel}"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="Audio" Style="{StaticResource SectionHeader}"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel Style="{StaticResource Row}">
+                                <ComboBox x:Name="AudioModeCombo" Style="{StaticResource RowCombo}" SelectedIndex="0">
+                                    <ComboBoxItem Content="Automático (recomendado)" Tag="auto"
+                                                  ToolTip="Si hay audífonos conectados al teléfono, el sonido se queda en el teléfono; si no, se escucha en la PC."/>
+                                    <ComboBoxItem Content="Escuchar en la PC" Tag="pc"/>
+                                    <ComboBoxItem Content="Escuchar en la PC y en el teléfono" Tag="both"
+                                                  ToolTip="Android 13+. El teléfono sigue sonando normalmente."/>
+                                    <ComboBoxItem Content="Solo en el teléfono (no transmitir)" Tag="phone"/>
+                                </ComboBox>
+                                <TextBlock Text="Salida de audio" Style="{StaticResource RowLabel}"/>
+                            </DockPanel>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <DockPanel Style="{StaticResource Row}">
+                                <ComboBox x:Name="AudioBufferCombo" Style="{StaticResource RowCombo}" SelectedIndex="1"
+                                          ToolTip="Más búfer = menos microcortes, pero un poco más de retraso">
+                                    <ComboBoxItem Content="Audio: baja latencia (50 ms)" Tag="50"/>
+                                    <ComboBoxItem Content="Audio: equilibrado (120 ms)" Tag="120"/>
+                                    <ComboBoxItem Content="Audio: máxima estabilidad (250 ms)" Tag="250"/>
+                                </ComboBox>
+                                <TextBlock Text="Estabilidad" Style="{StaticResource RowLabel}"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="Teclado y mouse" Style="{StaticResource SectionHeader}"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <CheckBox x:Name="WheelSwipeCheck" IsChecked="True" Content="Rueda del mouse como deslizar el dedo"
+                                      Checked="WheelSetting_Changed" Unchecked="WheelSetting_Changed"
+                                      ToolTip="Funciona en todas las apps (algunas ignoran la rueda normal, p. ej. varias pantallas de Mercado Libre). Ctrl + rueda = desplazamiento normal · Shift + rueda = horizontal"/>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <DockPanel Style="{StaticResource Row}">
+                                <ComboBox x:Name="KeyboardModeCombo" Style="{StaticResource RowCombo}" SelectedIndex="0">
+                                    <ComboBoxItem Content="Teclado físico (UHID) — recomendado" Tag="uhid"
+                                                  ToolTip="Simula un teclado USB real: números, símbolos y atajos funcionan siempre."/>
+                                    <ComboBoxItem Content="Teclado físico por USB (AOA)" Tag="aoa"
+                                                  ToolTip="Alternativa a UHID. Solo funciona por cable USB."/>
+                                    <ComboBoxItem Content="Compatibilidad (SDK)" Tag="sdk"
+                                                  ToolTip="Modo antiguo. En ventana integrada los números/símbolos pueden no llegar."/>
+                                </ComboBox>
+                                <TextBlock Text="Teclado de la PC" Style="{StaticResource RowLabel}"/>
+                            </DockPanel>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <CheckBox x:Name="HideImeCheck" IsChecked="True" Content="Ocultar teclado del teléfono al escribir"
+                                      ToolTip="Android detecta el teclado físico y oculta el teclado en pantalla. Se restaura al detener."/>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <Button Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Content="Distribución del teclado (idioma)…"
+                                    Click="KeyboardLayout_Click"
+                                    ToolTip="Abre en el teléfono: Teclado físico → elige Español (Latinoamérica) u otro"/>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="Ventana y teléfono" Style="{StaticResource SectionHeader}"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <CheckBox x:Name="OnTopCheck" Content="Ventana de transmisión siempre visible"
+                                      Checked="OnTopCheck_Changed" Unchecked="OnTopCheck_Changed"
+                                      ToolTip="La ventana con la pantalla del teléfono queda encima de las demás"/>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <CheckBox x:Name="StayAwakeCheck" Content="Mantener el teléfono despierto" IsChecked="True"/>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <CheckBox x:Name="ScreenOffCheck" Content="Apagar la pantalla del teléfono"/>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <CheckBox x:Name="RecordCheck" Content="Grabar video (.mp4)"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ============ PANTALLA DEL TELÉFONO ============ -->
+            <ScrollViewer x:Name="PageDisplay" Style="{StaticResource Page}">
+                <StackPanel MaxWidth="720">
+                    <TextBlock Text="Pantalla del teléfono" Style="{StaticResource PageTitle}"/>
+                    <StackPanel x:Name="DisplayPanel" IsEnabled="False">
+                        <TextBlock x:Name="DisplayInfoText" Style="{StaticResource Muted}" Margin="14,0,0,12"
+                                   Text="Conecta un dispositivo para ver su resolución."/>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <DockPanel Style="{StaticResource Row}">
+                                    <ComboBox x:Name="AspectCombo" Style="{StaticResource RowCombo}" SelectedIndex="0"
+                                              SelectionChanged="DisplayOption_Changed">
+                                        <ComboBoxItem Content="Original del teléfono" Tag="0"/>
+                                        <ComboBoxItem Content="4:3 (clásico / tablet)" Tag="4:3"/>
+                                        <ComboBoxItem Content="3:2" Tag="3:2"/>
+                                        <ComboBoxItem Content="16:10" Tag="16:10"/>
+                                        <ComboBoxItem Content="16:9 (panorámico)" Tag="16:9"/>
+                                        <ComboBoxItem Content="18:9 (2:1)" Tag="18:9"/>
+                                        <ComboBoxItem Content="19.5:9" Tag="19.5:9"/>
+                                        <ComboBoxItem Content="20:9" Tag="20:9"/>
+                                        <ComboBoxItem Content="21:9 (ultra panorámico)" Tag="21:9"/>
+                                        <ComboBoxItem Content="1:1 (cuadrado)" Tag="1:1"/>
+                                    </ComboBox>
+                                    <TextBlock Text="Formato" Style="{StaticResource RowLabel}"/>
+                                </DockPanel>
+                                <Border Style="{StaticResource RowSeparator}"/>
+                                <DockPanel Style="{StaticResource Row}">
+                                    <ComboBox x:Name="DisplayResCombo" Style="{StaticResource RowCombo}" SelectedIndex="0"
+                                              SelectionChanged="DisplayOption_Changed">
+                                        <ComboBoxItem Content="Nativa" Tag="0"/>
+                                        <ComboBoxItem Content="1440p (QHD+)" Tag="1440"/>
+                                        <ComboBoxItem Content="1080p (FHD+)" Tag="1080"/>
+                                        <ComboBoxItem Content="900p" Tag="900"/>
+                                        <ComboBoxItem Content="720p (HD+)" Tag="720"/>
+                                        <ComboBoxItem Content="540p" Tag="540"/>
+                                    </ComboBox>
+                                    <TextBlock Text="Resolución" Style="{StaticResource RowLabel}" ToolTip="Ancho de la pantalla en vertical (lado corto)"/>
+                                </DockPanel>
+                                <Border Style="{StaticResource RowSeparator}"/>
+                                <CheckBox x:Name="CustomResCheck" Content="Resolución personalizada"
+                                          Checked="DisplayOption_Changed" Unchecked="DisplayOption_Changed"/>
+                                <Grid IsEnabled="{Binding IsChecked, ElementName=CustomResCheck}" Margin="0,2,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="CustomWidthBox" ToolTip="Ancho (px)" TextChanged="DisplayOption_Changed"/>
+                                    <TextBlock Grid.Column="1" Text="  ×  " VerticalAlignment="Center"/>
+                                    <TextBox x:Name="CustomHeightBox" Grid.Column="2" ToolTip="Alto (px)" TextChanged="DisplayOption_Changed"/>
+                                </Grid>
+                                <Border Style="{StaticResource RowSeparator}"/>
+                                <DockPanel Style="{StaticResource Row}">
+                                    <TextBox x:Name="DpiBox" DockPanel.Dock="Right" Width="90" ToolTip="DPI (densidad)"
+                                             IsEnabled="{Binding IsChecked, ElementName=AutoDpiCheck, Converter={StaticResource InverseBool}}"
+                                             TextChanged="DisplayOption_Changed" Margin="12,4,0,4"/>
+                                    <CheckBox x:Name="AutoDpiCheck" IsChecked="True" Content="Ajustar DPI automáticamente"
+                                              ToolTip="Mantiene el tamaño de textos e íconos al cambiar la resolución"
+                                              Checked="DisplayOption_Changed" Unchecked="DisplayOption_Changed"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock x:Name="DisplayPreviewText" FontWeight="SemiBold" Margin="14,0,0,10" TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
+                            <Button Style="{StaticResource PrimaryButton}" Content="Aplicar" MinWidth="110" Click="ApplyDisplay_Click"/>
+                            <Button Content="Restablecer" MinWidth="110" Margin="10,4,0,4" Click="ResetDisplay_Click"/>
+                        </StackPanel>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <CheckBox x:Name="ApplyDisplayOnStartCheck" Content="Aplicar esta resolución al iniciar la transmisión"/>
+                                <TextBlock Text="Se restaura la original al detener, cerrar o desconectar." Style="{StaticResource Muted}" Margin="0,2,0,4"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ============ JUEGOS Y GAMEPAD ============ -->
+            <ScrollViewer x:Name="PageGames" Style="{StaticResource Page}">
+                <StackPanel MaxWidth="720">
+                    <TextBlock Text="Juegos y gamepad" Style="{StaticResource PageTitle}"/>
+
+                    <TextBlock Text="Gamepad con el teclado" Style="{StaticResource SectionHeader}"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel Style="{StaticResource Row}">
+                                <ComboBox x:Name="GamepadPresetCombo" Style="{StaticResource RowCombo}" SelectedIndex="0"
+                                          SelectionChanged="GamepadPreset_Changed">
+                                    <ComboBoxItem Content="Xbox Series" Tag="xbox"/>
+                                    <ComboBoxItem Content="PlayStation (DualSense)" Tag="playstation"/>
+                                    <ComboBoxItem Content="Nintendo Switch" Tag="nintendo"/>
+                                    <ComboBoxItem Content="Retro (flechas)" Tag="retro"/>
+                                </ComboBox>
+                                <TextBlock Text="Modelo" Style="{StaticResource RowLabel}"/>
+                            </DockPanel>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <DockPanel Style="{StaticResource Row}">
+                                <ComboBox x:Name="GamepadHotkeyCombo" Style="{StaticResource RowCombo}" SelectedIndex="0"
+                                          SelectionChanged="GamepadHotkey_Changed">
+                                    <ComboBoxItem Content="Ctrl + Alt + G" Tag="ctrl+alt+g"/>
+                                    <ComboBoxItem Content="F9" Tag="f9"/>
+                                    <ComboBoxItem Content="F10" Tag="f10"/>
+                                    <ComboBoxItem Content="F12" Tag="f12"/>
+                                </ComboBox>
+                                <TextBlock Text="Atajo" Style="{StaticResource RowLabel}"/>
+                            </DockPanel>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <DockPanel Style="{StaticResource Row}">
+                                <Button DockPanel.Dock="Right" Content="Configurar teclas…" Click="ConfigureGamepad_Click"/>
+                                <TextBlock x:Name="GamepadSummaryText" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="Ratón en modo gamepad" Style="{StaticResource SectionHeader}"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <CheckBox x:Name="MouseAimCheck" IsChecked="True" Content="El ratón controla el stick derecho"
+                                      Checked="MousePref_Changed" Unchecked="MousePref_Changed"
+                                      ToolTip="Clic izquierdo = RT, clic derecho = LT, clic central = R3 (se pueden cambiar). Mantén Alt para liberar el ratón."/>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <DockPanel Style="{StaticResource Row}">
+                                <Slider x:Name="MouseSensSlider" DockPanel.Dock="Right" Width="250" Minimum="0.2" Maximum="3" Value="1"
+                                        TickFrequency="0.1" IsSnapToTickEnabled="True" VerticalAlignment="Center"
+                                        ValueChanged="MouseSens_Changed"/>
+                                <TextBlock Text="Sensibilidad" Style="{StaticResource RowLabel}"/>
+                            </DockPanel>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <CheckBox x:Name="MouseInvertCheck" Content="Invertir eje Y" Checked="MousePref_Changed" Unchecked="MousePref_Changed"/>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="Mapeo táctil (juegos sin soporte de control)" Style="{StaticResource SectionHeader}"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,6"
+                                       Text="Asigna teclas y clics a zonas de la pantalla. Ábrelo con el botón ✎ de la ventana de transmisión: se guarda para la app abierta en ese momento."/>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <DockPanel Style="{StaticResource Row}">
+                                <ComboBox x:Name="TouchHotkeyCombo" Style="{StaticResource RowCombo}" SelectedIndex="0"
+                                          SelectionChanged="TouchPref_Changed">
+                                    <ComboBoxItem Content="Ctrl + Alt + T" Tag="ctrl+alt+t"/>
+                                    <ComboBoxItem Content="F9" Tag="f9"/>
+                                    <ComboBoxItem Content="F10" Tag="f10"/>
+                                    <ComboBoxItem Content="F12" Tag="f12"/>
+                                </ComboBox>
+                                <TextBlock Text="Atajo del mapeo táctil" Style="{StaticResource RowLabel}"/>
+                            </DockPanel>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <CheckBox x:Name="TouchHintsCheck" IsChecked="True" Content="Mostrar las teclas sobre la pantalla mientras juego"
+                                      Checked="TouchPref_Changed" Unchecked="TouchPref_Changed"/>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="Perfiles por juego" Style="{StaticResource SectionHeader}"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,6"
+                                       Text="Al abrir una app con perfil, se aplican sus teclas y (si lo eliges) se activa el gamepad o el mapeo táctil automáticamente."/>
+                            <StackPanel x:Name="GamesPanel"/>
+                            <TextBlock x:Name="GamesEmptyText" Style="{StaticResource Muted}" Margin="0,6"
+                                       Text="Aún no hay perfiles. Crea uno con ✎ (mapeo táctil) o con “Teclas para el juego abierto”."/>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <Button Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Content="Teclas del gamepad para el juego abierto…"
+                                    Click="GamepadForGame_Click"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ============ CONEXIÓN ============ -->
+            <ScrollViewer x:Name="PageConnection" Style="{StaticResource Page}">
+                <StackPanel MaxWidth="720">
+                    <TextBlock Text="Conexión" Style="{StaticResource PageTitle}"/>
+
+                    <TextBlock Text="Wi-Fi" Style="{StaticResource SectionHeader}"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel Style="{StaticResource Row}">
+                                <Button DockPanel.Dock="Right" Content="Activar Wi-Fi desde USB" Click="EnableWifi_Click"/>
+                                <TextBlock Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0"
+                                           Text="Con el teléfono conectado por USB, actívala y luego desconecta el cable."/>
+                            </DockPanel>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <DockPanel Style="{StaticResource Row}">
+                                <Button DockPanel.Dock="Right" Content="Desconectar" Margin="8,4,0,4" Click="WifiDisconnect_Click"/>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="Conectar" Margin="8,4,0,4" Click="WifiConnect_Click"/>
+                                <TextBox x:Name="WifiIpBox" ToolTip="Ej. 192.168.1.50 o 192.168.1.50:5555"/>
+                            </DockPanel>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <CheckBox x:Name="WifiAutoCheck" IsChecked="True" Content="Reconectar automáticamente al último teléfono por Wi-Fi"
+                                      Checked="WifiAuto_Changed" Unchecked="WifiAuto_Changed"/>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="Hotspot del teléfono" Style="{StaticResource SectionHeader}"/>
+                    <Border Style="{StaticResource Card}">
+                        <DockPanel Style="{StaticResource Row}">
+                            <Button DockPanel.Dock="Right" Content="Conectar por hotspot" Click="Hotspot_Click"/>
+                            <TextBlock Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0"
+                                       Text="Conecta la PC a la red Wi-Fi compartida del teléfono y presiona aquí: la IP se detecta sola. (Antes activa Wi-Fi desde USB una vez.)"/>
+                        </DockPanel>
+                    </Border>
+
+                    <TextBlock Text="Emparejar (Android 11+, depuración inalámbrica)" Style="{StaticResource SectionHeader}"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel Style="{StaticResource Row}">
+                                <TextBox x:Name="PairAddressBox" DockPanel.Dock="Right" Width="250" ToolTip="Ej. 192.168.1.50:37123"/>
+                                <TextBlock Text="IP:puerto de emparejamiento" Style="{StaticResource RowLabel}"/>
+                            </DockPanel>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <DockPanel Style="{StaticResource Row}">
+                                <TextBox x:Name="PairCodeBox" DockPanel.Dock="Right" Width="250"/>
+                                <TextBlock Text="Código de 6 dígitos" Style="{StaticResource RowLabel}"/>
+                            </DockPanel>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <Button Content="Emparejar" HorizontalAlignment="Right" MinWidth="110" Click="Pair_Click"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ============ HERRAMIENTAS ============ -->
+            <ScrollViewer x:Name="PageTools" Style="{StaticResource Page}">
+                <StackPanel MaxWidth="720">
+                    <TextBlock Text="Herramientas" Style="{StaticResource PageTitle}"/>
+                    <Border Style="{StaticResource Card}">
+                        <UniformGrid Columns="3" Margin="0,4">
+                            <Button Content="Instalar APK" Margin="0,0,8,0" Click="InstallApk_Click"/>
+                            <Button Content="Enviar archivo" Margin="4,0" Click="PushFile_Click"/>
+                            <Button Content="Abrir una app…" Margin="8,0,0,0" Click="OpenLauncher_Click"/>
+                            <Button Content="Captura" Margin="0,8,8,0" Click="Screenshot_Click"/>
+                            <Button Content="Abrir capturas" Margin="4,8,4,0" Click="OpenCaptures_Click"/>
+                            <Button Content="Información del teléfono" Margin="8,8,0,0" Click="DeviceInfo_Click"/>
+                        </UniformGrid>
+                    </Border>
+                    <TextBlock Style="{StaticResource Muted}" Margin="14,-12,0,18"
+                               Text="También puedes arrastrar archivos o APK a la ventana de transmisión."/>
+                    <Border Style="{StaticResource Card}">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Icon}" Text="&#xE8B8;" FontSize="30"
+                                       Foreground="{DynamicResource AmAccent}" Margin="4,2,16,0" VerticalAlignment="Top"/>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="Abrir cámara"
+                                    MinWidth="140" VerticalAlignment="Center" Click="OpenCamera_Click"/>
+                            <StackPanel Margin="0,0,16,0">
+                                <TextBlock Text="Cámara del teléfono" FontSize="15" FontWeight="SemiBold"/>
+                                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                           Text="Muestra la cámara en una ventana para enseñar piezas o documentos. Trasera o frontal, girar y tomar fotos. Android 12 o superior."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <TextBlock Text="Escribir texto en el teléfono" Style="{StaticResource SectionHeader}"/>
+                    <Border Style="{StaticResource Card}">
+                        <DockPanel Style="{StaticResource Row}">
+                            <Button DockPanel.Dock="Right" Content="Enviar" Margin="8,4,0,4" Click="SendText_Click"/>
+                            <TextBox x:Name="SendTextBox" KeyDown="SendTextBox_KeyDown"/>
+                        </DockPanel>
+                    </Border>
+
+                    <TextBlock Text="Comando adb shell" Style="{StaticResource SectionHeader}"/>
+                    <Border Style="{StaticResource Card}">
+                        <DockPanel Style="{StaticResource Row}">
+                            <Button DockPanel.Dock="Right" Content="Ejecutar" Margin="8,4,0,4" Click="Shell_Click"/>
+                            <TextBox x:Name="ShellBox" FontFamily="Cascadia Mono, Consolas" KeyDown="ShellBox_KeyDown"
+                                     ToolTip="Ej. getprop ro.product.model"/>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ============ APARIENCIA ============ -->
+            <ScrollViewer x:Name="PageAppearance" Style="{StaticResource Page}">
+                <StackPanel MaxWidth="720">
+                    <TextBlock Text="Apariencia" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="Tema" Style="{StaticResource SectionHeader}"/>
+                    <Border Style="{StaticResource Card}" Padding="16">
+                        <UniformGrid x:Name="ThemeTiles" Columns="4"/>
+                    </Border>
+                    <TextBlock Text="Color de acento" Style="{StaticResource SectionHeader}"/>
+                    <Border Style="{StaticResource Card}" Padding="16,14">
+                        <StackPanel>
+                            <WrapPanel x:Name="AccentSwatches"/>
+                            <TextBlock x:Name="AccentNameText" Style="{StaticResource Muted}" Margin="2,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <CheckBox x:Name="MicaCheck" IsChecked="True" Content="Fondo translúcido en la barra lateral (Mica, Windows 11)"
+                                  Checked="Appearance_Changed" Unchecked="Appearance_Changed"/>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ============ GENERAL ============ -->
+            <ScrollViewer x:Name="PageGeneral" Style="{StaticResource Page}">
+                <StackPanel MaxWidth="720">
+                    <TextBlock Text="General" Style="{StaticResource PageTitle}"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <CheckBox x:Name="PhoneNotifCheck" IsChecked="False" Content="Mostrar las notificaciones del teléfono en Windows"
+                                      Checked="PhoneNotif_Changed" Unchecked="PhoneNotif_Changed"
+                                      ToolTip="Mensajes y avisos nuevos de tus apps (no las persistentes ni las silenciosas). Clic en la notificación = abrir esa app en su propia ventana. No aparecen mientras ves la transmisión."/>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <DockPanel Style="{StaticResource Row}">
+                                <ComboBox x:Name="LanguageCombo" Style="{StaticResource RowCombo}" SelectionChanged="LanguageCombo_SelectionChanged">
+                                    <ComboBoxItem x:Name="LangEsItem" Content="Español (México)" Tag="es-MX"/>
+                                    <ComboBoxItem x:Name="LangEnItem" Content="English" Tag="en"/>
+                                </ComboBox>
+                                <TextBlock Text="Idioma" Style="{StaticResource RowLabel}"/>
+                            </DockPanel>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <DockPanel Style="{StaticResource Row}">
+                                <ComboBox x:Name="OnConnectCombo" Style="{StaticResource RowCombo}" SelectedIndex="0">
+                                    <ComboBoxItem Content="Preguntar si quiero transmitir" Tag="ask"/>
+                                    <ComboBoxItem Content="Transmitir automáticamente" Tag="auto"/>
+                                    <ComboBoxItem Content="No hacer nada" Tag="none"/>
+                                </ComboBox>
+                                <TextBlock Text="Al conectar este teléfono" Style="{StaticResource RowLabel}"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Style="{StaticResource Muted}" Margin="14,-14,0,18"
+                               Text="Las opciones de transmisión y pantalla se guardan para cada teléfono."/>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <CheckBox x:Name="StartWithWindowsCheck" Content="Iniciar con Windows (en la bandeja)"
+                                      Checked="StartWithWindows_Changed" Unchecked="StartWithWindows_Changed"/>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <CheckBox x:Name="CloseToTrayCheck" Content="Al cerrar la ventana, seguir en la bandeja"
+                                      Checked="GlobalPref_Changed" Unchecked="GlobalPref_Changed"/>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <CheckBox x:Name="HideSettingsCheck" Content="Ocultar la configuración al transmitir" IsChecked="True"
+                                      Checked="GlobalPref_Changed" Unchecked="GlobalPref_Changed"
+                                      ToolTip="Al iniciar, solo queda la ventana de la pantalla. La configuración se abre desde la bandeja o con 🛠"/>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="Actualización" Style="{StaticResource SectionHeader}"/>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <CheckBox x:Name="UpdateCheckBox" Content="Buscar actualizaciones al iniciar (y preguntar si instalarlas)"
+                                      Checked="UpdatePref_Changed" Unchecked="UpdatePref_Changed"/>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <CheckBox x:Name="UpdateAutoBox" Content="Instalar automáticamente, sin preguntar"
+                                      ToolTip="Si hay una versión nueva al abrir la app y no estás transmitiendo, se descarga e instala sola (con respaldo)"
+                                      Checked="UpdatePref_Changed" Unchecked="UpdatePref_Changed"/>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <DockPanel Style="{StaticResource Row}">
+                                <Button x:Name="UpdateNowButton" DockPanel.Dock="Right" Content="Buscar actualizaciones ahora" Click="UpdateNow_Click"/>
+                                <TextBlock x:Name="UpdateStatusText" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0"
+                                           TextWrapping="Wrap" Text="Las versiones nuevas se descargan de GitHub (CharlieIVO/AndroidMirror)."/>
+                            </DockPanel>
+                            <Border Style="{StaticResource RowSeparator}"/>
+                            <DockPanel Style="{StaticResource Row}">
+                                <Button DockPanel.Dock="Right" Content="Actualizar desde archivo .zip…" Click="UpdateFromZip_Click"/>
+                                <TextBlock Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0" TextWrapping="Wrap"
+                                           Text="Se guarda un respaldo de la versión actual y se conservan todos tus ajustes."/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ============ ARCHIVOS (v1.8: dentro de la app) ============ -->
+            <DockPanel x:Name="PageFiles" Visibility="Collapsed" Margin="28,22,28,16">
+                <TextBlock DockPanel.Dock="Top" Text="Archivos" Style="{StaticResource PageTitle}" Margin="0,0,0,12"/>
+                <ContentControl x:Name="FilesHost" Focusable="False"/>
+            </DockPanel>
+
+            <!-- ============ APPS (v1.8: dentro de la app; cada app se abre en su propia ventana) ============ -->
+            <DockPanel x:Name="PageApps" Visibility="Collapsed" Margin="28,22,28,16">
+                <TextBlock DockPanel.Dock="Top" Text="Apps" Style="{StaticResource PageTitle}" Margin="0,0,0,12"/>
+                <ContentControl x:Name="AppsHost" Focusable="False"/>
+            </DockPanel>
+
+            <!-- ============ AYUDA (manual de usuario; el contenido se arma en MainWindow.Help.cs) ============ -->
+            <ScrollViewer x:Name="PageHelp" Style="{StaticResource Page}">
+                <StackPanel MaxWidth="760">
+                    <TextBlock Text="Ayuda" Style="{StaticResource PageTitle}"/>
+                    <Border Style="{StaticResource Card}" Padding="12,6" Margin="0,0,0,8">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Icon}" Text="&#xE721;" FontSize="14"
+                                       Foreground="{DynamicResource AmText2}" Margin="2,0,10,0"/>
+                            <TextBox x:Name="HelpSearchBox" BorderThickness="0" Background="Transparent" Margin="0" MinHeight="30"
+                                     VerticalContentAlignment="Center" TextChanged="HelpSearch_Changed"
+                                     ToolTip="Buscar en la ayuda (por ejemplo: atajos, volumen, DeX, gamepad)"/>
+                        </DockPanel>
+                    </Border>
+                    <WrapPanel x:Name="HelpChips" Margin="2,2,0,14"/>
+                    <StackPanel x:Name="HelpPanel"/>
+                    <TextBlock x:Name="HelpEmptyText" Style="{StaticResource Muted}" Margin="14,4,0,20" Visibility="Collapsed"
+                               Text="No hay resultados. Prueba con otra palabra."/>
+                    <Border Style="{StaticResource Card}">
+                        <WrapPanel>
+                            <Button Style="{StaticResource LinkButton}" Content="Abrir la carpeta de ajustes" Click="OpenSettingsFolder_Click"/>
+                            <Button Style="{StaticResource LinkButton}" Content="Abrir capturas" Click="OpenCaptures_Click"/>
+                            <Button Style="{StaticResource LinkButton}" Content="Ver la actividad" Click="ShowActivity_Click"/>
+                        </WrapPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ============ ACTIVIDAD ============ -->
+            <Grid x:Name="PageActivity" Visibility="Collapsed" Margin="32,26,32,24">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Limpiar" VerticalAlignment="Top" Click="ClearLog_Click"/>
+                    <TextBlock Text="Actividad" Style="{StaticResource PageTitle}"/>
+                </DockPanel>
+                <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0" Padding="12" Background="{DynamicResource AmLogBg}">
+                    <TextBox x:Name="LogBox" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource AmText}"
+                             FontFamily="Cascadia Mono, Consolas" FontSize="12" IsReadOnly="True" TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto" Style="{x:Null}"/>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

@@ -1,0 +1,25 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Paleta medianoche: negro puro, ideal para pantallas OLED -->
+    <SolidColorBrush x:Key="AmWindowBg" Color="#000000"/>
+    <SolidColorBrush x:Key="AmSidebarBg" Color="#0A0A0B"/>
+    <SolidColorBrush x:Key="AmCardBg" Color="#121214"/>
+    <SolidColorBrush x:Key="AmControlBg" Color="#1C1C1E"/>
+    <SolidColorBrush x:Key="AmControlAltBg" Color="#1C1C1E"/>
+    <SolidColorBrush x:Key="AmBorder" Color="#2C2C2E"/>
+    <SolidColorBrush x:Key="AmSeparator" Color="#1F1F22"/>
+    <SolidColorBrush x:Key="AmText" Color="#F5F5F7"/>
+    <SolidColorBrush x:Key="AmText2" Color="#98989D"/>
+    <SolidColorBrush x:Key="AmText3" Color="#5A5A5F"/>
+    <SolidColorBrush x:Key="AmHover" Color="#12FFFFFF"/>
+    <SolidColorBrush x:Key="AmPressed" Color="#20FFFFFF"/>
+    <SolidColorBrush x:Key="AmPanelBg" Color="#0E0E10"/>
+    <SolidColorBrush x:Key="AmPanelBorder" Color="#1C1C1E"/>
+    <SolidColorBrush x:Key="AmStreamBg" Color="#000000"/>
+    <SolidColorBrush x:Key="AmSwitchOff" Color="#2C2C2E"/>
+    <SolidColorBrush x:Key="AmDanger" Color="#FF453A"/>
+    <SolidColorBrush x:Key="AmSuccess" Color="#30D158"/>
+    <SolidColorBrush x:Key="AmWarning" Color="#FF9F0A"/>
+    <SolidColorBrush x:Key="AmLogBg" Color="#0A0A0B"/>
+    <Color x:Key="AmShadowColor">#99000000</Color>
+</ResourceDictionary>

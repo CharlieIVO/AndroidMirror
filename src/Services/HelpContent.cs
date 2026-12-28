@@ -1,0 +1,320 @@
+namespace AndroidMirror.Services;
+
+/// <summary>Bloque de la ayuda: párrafo (p), viñeta (li), atajo (key: tecla + descripción) o nota (tip).</summary>
+public sealed record HelpBlock(string Kind, string Es, string En, string? Key = null)
+{
+    public string Text => Loc.IsEnglish ? En : Es;
+}
+
+/// <summary>Sección del manual de usuario.</summary>
+public sealed record HelpSection(string Id, string Icon, string Es, string En, HelpBlock[] Blocks)
+{
+    public string Title => Loc.IsEnglish ? En : Es;
+}
+
+/// <summary>Manual de usuario completo de Android Mirror (español / inglés).</summary>
+public static class HelpContent
+{
+    private static HelpBlock P(string es, string en) => new("p", es, en);
+    private static HelpBlock L(string es, string en) => new("li", es, en);
+    private static HelpBlock K(string key, string es, string en) => new("key", es, en, key);
+    private static HelpBlock T(string es, string en) => new("tip", es, en);
+
+    public static readonly HelpSection[] Sections =
+    [
+        new("start", "\uE768", "Inicio rápido", "Quick start",
+        [
+            P("Android Mirror muestra la pantalla de tu teléfono Android en la PC y te deja usarlo con el ratón y el teclado. No necesita instalación ni apps en el teléfono.",
+              "Android Mirror shows your Android phone's screen on the PC and lets you use it with the mouse and keyboard. No installation and no apps on the phone are needed."),
+            L("1. Prepara el teléfono una sola vez (sección \"Preparar el teléfono\").", "1. Prepare the phone once (\"Prepare the phone\" section)."),
+            L("2. Conéctalo por USB y acepta \"¿Permitir depuración USB?\" en el teléfono.", "2. Connect it via USB and accept \"Allow USB debugging?\" on the phone."),
+            L("3. Elige el teléfono en la barra lateral y presiona \"Iniciar transmisión\".", "3. Pick the phone in the sidebar and press \"Start streaming\"."),
+            L("4. Para terminar, presiona \"Detener transmisión\", el botón rojo ■ del panel izquierdo o cierra la ventana de transmisión.",
+              "4. To finish, press \"Stop streaming\", the red ■ button in the left panel, or close the streaming window."),
+            T("El punto junto al teléfono indica su estado: verde = listo, rojo = transmitiendo, naranja = falta autorizar o sin conexión.",
+              "The dot next to the phone shows its state: green = ready, red = streaming, orange = needs authorization or offline."),
+        ]),
+
+        new("prepare", "\uE8EA", "Preparar el teléfono (una sola vez)", "Prepare the phone (once)",
+        [
+            L("Ajustes → Acerca del teléfono → toca 7 veces \"Número de compilación\" (Xiaomi: \"Versión de HyperOS / MIUI\").",
+              "Settings → About phone → tap \"Build number\" 7 times (Xiaomi: \"HyperOS / MIUI version\")."),
+            L("En \"Opciones de desarrollador\" activa \"Depuración USB\".", "In \"Developer options\" turn on \"USB debugging\"."),
+            L("Xiaomi: activa también \"Depuración USB (ajustes de seguridad)\"; sin esto se ve la pantalla pero el ratón y el teclado no funcionan.",
+              "Xiaomi: also enable \"USB debugging (Security settings)\"; without it you can see the screen but mouse and keyboard won't work."),
+            L("Al conectar el cable, acepta el aviso en el teléfono (puedes marcar \"Permitir siempre desde esta computadora\").",
+              "When you plug in the cable, accept the prompt on the phone (you can tick \"Always allow from this computer\")."),
+            T("Si Windows no reconoce el teléfono, puede faltar el driver USB del fabricante (Samsung, Xiaomi…).",
+              "If Windows doesn't recognize the phone, the manufacturer's USB driver (Samsung, Xiaomi…) may be missing."),
+        ]),
+
+        new("keys", "\uE765", "Atajos de teclado", "Keyboard shortcuts",
+        [
+            P("Funcionan cuando la ventana de transmisión está al frente.", "They work when the streaming window is in front."),
+            K("F8", "Modo inmersivo: solo la imagen, sin paneles. F8 otra vez regresa a como estaba (con bordes o sin bordes). Doble clic en la línea • • • de arriba: inmersivo ⇄ ventana sin bordes.", "Immersive mode: only the image, no panels. F8 again returns to how it was (with or without borders). Double-click the • • • line at the top: immersive ⇄ borderless window."),
+            K("F11", "Pantalla completa sin paneles. Esc o F11 para salir.", "Full screen without panels. Esc or F11 to exit."),
+            K("Ctrl + Alt + H", "Ocultar / mostrar todos los paneles.", "Hide / show all panels."),
+            K("Ctrl + Alt + G", "Cambiar entre modo teclado y modo gamepad (se puede cambiar a F9, F10 o F12).", "Switch between keyboard and gamepad mode (can be changed to F9, F10 or F12)."),
+            K("Ctrl + Alt + T", "Activar / desactivar el mapeo táctil (se puede cambiar a F9, F10 o F12).", "Turn touch mapping on / off (can be changed to F9, F10 or F12)."),
+            K("Alt (mantener)", "Liberar el ratón mientras está capturado (gamepad o mapeo táctil).", "Release the mouse while it is captured (gamepad or touch mapping)."),
+            K("F1", "Abrir esta ayuda.", "Open this help."),
+            P("En modo teclado, todas las demás teclas (letras, números, Enter, Retroceso…) llegan al teléfono como un teclado físico.",
+              "In keyboard mode, every other key (letters, numbers, Enter, Backspace…) reaches the phone like a physical keyboard."),
+            T("Con el ratón sobre la pantalla del teléfono: clic = tocar, arrastrar = deslizar, rueda = desplazar, clic derecho = Atrás.",
+              "With the mouse over the phone screen: click = tap, drag = swipe, wheel = scroll, right click = Back."),
+        ]),
+
+        new("window", "\uE737", "Ventana de transmisión y paneles", "Streaming window and panels",
+        [
+            P("Al iniciar, la configuración se oculta y queda solo la pantalla del teléfono con tres paneles. La configuración se vuelve a abrir con el botón ⚙ o desde el ícono de la bandeja.",
+              "When streaming starts, the settings window hides and only the phone screen with three panels remains. Reopen settings with the ⚙ button or from the tray icon."),
+            P("Panel izquierdo (herramientas):", "Left panel (tools):"),
+            L("Batería (nivel y temperatura al pasar el ratón), notificaciones, ajustes rápidos, cerrar paneles, rotar, captura de pantalla, apps (en su propia ventana) y 📁 archivos del teléfono.",
+              "Battery (level and temperature on hover), notifications, quick settings, close panels, rotate, screenshot, apps (in their own window) and 📁 phone files."),
+            L("Gamepad 🎮, mapeo táctil, editar mapeo ✎, foco del teclado, ventana sin bordes ⧉, abrir app actual en ventana, pantalla completa, ayuda, configuración y detener ■.",
+              "Gamepad 🎮, touch mapping, edit mapping ✎, keyboard focus, borderless window ⧉, open current app in window, full screen, help, settings and stop ■."),
+            P("Panel derecho (teléfono):", "Right panel (phone):"),
+            L("Luna: apaga/enciende la pantalla del teléfono SIN bloquearlo; la transmisión sigue (ahorra batería y evita miradas).",
+              "Moon: turns the phone screen off/on WITHOUT locking it; streaming continues (saves battery and keeps it private)."),
+            L("Candado: bloquea o desbloquea. Si tienes PIN o patrón, escríbelo con el teclado.", "Padlock: lock or unlock. If you use a PIN or pattern, type it with the keyboard."),
+            L("Volumen: barra, subir, bajar y silenciar (volumen multimedia).", "Volume: slider, up, down and mute (media volume)."),
+            L("Música: canción actual, anterior, reproducir/pausar y siguiente.", "Music: current song, previous, play/pause and next."),
+            P("Panel inferior: ◁ Atrás, ○ Inicio y □ Recientes, como Android con botones.", "Bottom panel: ◁ Back, ○ Home and □ Recents, like Android with buttons."),
+            P("Ocultar paneles: cada panel tiene una flecha; queda una pestaña delgada en su lado para volver a mostrarlo. La ventana se ajusta para que la imagen del teléfono no cambie de tamaño.",
+              "Hiding panels: each panel has an arrow; a thin tab stays on its side to show it again. The window resizes so the phone image keeps its size."),
+            P("Ventana sin bordes (botón ⧉): quita la barra de título y el marco pero conserva los paneles. Arriba aparece una línea delgada • • •: arrástrala para mover la ventana (también puedes arrastrar los paneles); la ventana cambia de tamaño desde las orillas. Para volver a la ventana normal presiona ⧉ otra vez.",
+              "Borderless window (⧉ button): removes the title bar and frame but keeps the panels. A thin • • • line appears at the top: drag it to move the window (you can also drag the panels); resize from the edges. Press ⧉ again to return to the normal window."),
+            P("Modo inmersivo (F8): solo la imagen del teléfono, sin paneles ni pestañas. Es como abre la transmisión y las ventanas de apps. Arrastra la línea • • • para mover la ventana. Doble clic en • • • pasa de inmersivo a ventana sin bordes (con paneles) y otro doble clic regresa al inmersivo; F8 sale del inmersivo y regresa a como estaba. Se recuerda para la próxima vez.",
+              "Immersive mode (F8): only the phone image, no panels or tabs. It is how the stream and app windows open. Drag the • • • line to move the window. Double-click • • • to go from immersive to borderless window (with panels) and double-click again to return to immersive; F8 leaves immersive and goes back to how it was. It is remembered for next time."),
+            P("Arrastra un APK a la ventana para instalarlo, o cualquier archivo para enviarlo a la carpeta Descargas del teléfono.",
+              "Drag an APK onto the window to install it, or any file to send it to the phone's Downloads folder."),
+            T("La posición, tamaño y monitor de las ventanas se recuerdan (por separado para el modo escritorio).",
+              "Window position, size and monitor are remembered (separately for desktop mode)."),
+        ]),
+
+        new("video", "\uE714", "Video, audio y teclado", "Video, audio and keyboard",
+        [
+            L("Resolución video: tamaño del video que llega a la PC (no cambia la pantalla del teléfono). Menos = más fluido en PCs lentas o Wi‑Fi.",
+              "Video resolution: size of the video sent to the PC (doesn't change the phone screen). Lower = smoother on slow PCs or Wi‑Fi."),
+            L("Calidad (bitrate): 8 Mbps es buen punto de partida; 16–24 Mbps para mejor imagen por USB.", "Quality (bitrate): 8 Mbps is a good start; 16–24 Mbps for a better picture over USB."),
+            L("FPS máx.: 60 es lo recomendado. Códec: H.265 da mejor imagen con el mismo bitrate en teléfonos recientes.",
+              "Max FPS: 60 is recommended. Codec: H.265 gives a better picture at the same bitrate on recent phones."),
+            L("Fluidez: \"Suave\" agrega un pequeño retraso que elimina saltos de imagen.", "Smoothness: \"Smooth\" adds a small delay that removes stutter."),
+            L("Audio Automático: si hay audífonos conectados al teléfono, el sonido se queda en el teléfono; si no, se escucha en la PC. También: PC, PC y teléfono, o solo teléfono.",
+              "Automatic audio: if headphones are connected to the phone, sound stays on the phone; otherwise it plays on the PC. Also: PC, PC and phone, or phone only."),
+            L("Estabilidad del audio: más búfer = menos microcortes, un poco más de retraso.", "Audio stability: more buffer = fewer dropouts, slightly more delay."),
+            L("Teclado físico (UHID): números, símbolos y atajos funcionan siempre. Para acentos y ñ usa \"Distribución del teclado (idioma)\" → Español (Latinoamérica).",
+              "Physical keyboard (UHID): numbers, symbols and shortcuts always work. For accents use \"Keyboard layout (language)\" and pick your layout."),
+            L("\"Ocultar teclado del teléfono\": el teclado en pantalla no aparece mientras escribes con la PC (se restaura al detener).",
+              "\"Hide phone keyboard\": the on-screen keyboard doesn't appear while you type on the PC (restored on stop)."),
+            T("Recomendado para teléfonos recientes (p. ej. Galaxy S24 Ultra): H.265, Fluidez Suave, 16 Mbps, 60 FPS.",
+              "Recommended for recent phones (e.g. Galaxy S24 Ultra): H.265, Smooth, 16 Mbps, 60 FPS."),
+        ]),
+
+        new("display", "\uE7F4", "Pantalla del teléfono (resolución y formato)", "Phone screen (resolution and aspect)",
+        [
+            P("Cambia la resolución real del teléfono, su formato (4:3, 16:9, 21:9…) y el DPI. Útil para juegos o para ver más contenido.",
+              "Changes the phone's real resolution, aspect ratio (4:3, 16:9, 21:9…) and DPI. Useful for games or to see more content."),
+            L("\"Aplicar\" pide confirmación: si no confirmas en 15 segundos, se regresa sola a la anterior.", "\"Apply\" asks for confirmation: if you don't confirm within 15 seconds it reverts automatically."),
+            L("\"Restablecer\" vuelve a la resolución original. También se restaura al detener, cerrar la app o desconectar el cable.",
+              "\"Reset\" returns to the original resolution. It is also restored when you stop, close the app or unplug the cable."),
+            L("\"Aplicar esta resolución al iniciar la transmisión\" la aplica automáticamente cada vez.", "\"Apply this resolution when streaming starts\" applies it automatically every time."),
+        ]),
+
+        new("gamepad", "\uE7FC", "Gamepad con el teclado y el ratón", "Gamepad with keyboard and mouse",
+        [
+            P("El teléfono ve un control real (Xbox o DualSense). Actívalo con 🎮 o Ctrl+Alt+G; las teclas sin asignar siguen funcionando como teclado.",
+              "The phone sees a real controller (Xbox or DualSense). Turn it on with 🎮 or Ctrl+Alt+G; unassigned keys keep working as a keyboard."),
+            K("W A S D", "Stick izquierdo", "Left stick"),
+            K("I J K L / ratón", "Stick derecho (el ratón lo mueve si \"El ratón controla el stick derecho\" está activo)", "Right stick (the mouse moves it if \"Mouse controls the right stick\" is on)"),
+            K("Flechas", "Cruceta", "D-pad"),
+            K("Espacio · E · R · F", "A · B · X · Y (en PlayStation: ✕ ○ □ △)", "A · B · X · Y (on PlayStation: ✕ ○ □ △)"),
+            K("Q · C", "LB · RB", "LB · RB"),
+            K("Shift izq. / clic der.", "LT (apuntar)", "LT (aim)"),
+            K("Ctrl izq. / clic izq.", "RT (disparar)", "RT (shoot)"),
+            K("X · O / clic central", "L3 · R3", "L3 · R3"),
+            K("Enter · Retroceso · Inicio", "Start · Back · Guide", "Start · Back · Guide"),
+            P("Modelos: Xbox Series, PlayStation (DualSense), Nintendo Switch y Retro (flechas; A/B/X/Y = Z/X/A/S, LB/RB = Q/W, LT/RT = 1/2).",
+              "Models: Xbox Series, PlayStation (DualSense), Nintendo Switch and Retro (arrows; A/B/X/Y = Z/X/A/S, LB/RB = Q/W, LT/RT = 1/2)."),
+            P("\"Configurar teclas…\": haz clic en un botón del control y presiona la tecla o el botón del ratón nuevo. Supr = sin tecla.",
+              "\"Configure keys…\": click a controller button and press the new key or mouse button. Delete = no key."),
+            P("Ratón: con el gamepad activo, el cursor queda fijo y oculto y su movimiento inclina el stick derecho. Mantén Alt para liberarlo un momento; vuelve al modo teclado para liberarlo del todo. Ajusta la sensibilidad e invierte el eje Y en \"Juegos y gamepad\".",
+              "Mouse: with the gamepad on, the cursor is locked and hidden and its movement tilts the right stick. Hold Alt to release it briefly; switch back to keyboard mode to release it fully. Adjust sensitivity and invert Y in \"Games & gamepad\"."),
+        ]),
+
+        new("touch", "\uE815", "Mapeo táctil para juegos", "Touch mapping for games",
+        [
+            P("Para juegos que no aceptan control: asigna teclas y clics a zonas de la pantalla (como BlueStacks). El mapeo se guarda para la app que esté abierta.",
+              "For games that don't support controllers: assign keys and clicks to screen areas (like BlueStacks). The mapping is saved for the app that is open."),
+            L("Abre el juego en el teléfono y presiona ✎ en el panel izquierdo.", "Open the game on the phone and press ✎ in the left panel."),
+            L("\"+ Botón\": un toque en ese punto mientras mantienes la tecla. \"Clic izq.\" / \"Clic der.\" asignan botones del ratón.",
+              "\"+ Button\": a touch at that point while you hold the key. \"Left click\" / \"Right click\" assign mouse buttons."),
+            L("\"+ Joystick\": 4 teclas (WASD por defecto) mueven un dedo desde el centro, como el joystick en pantalla del juego.",
+              "\"+ Joystick\": 4 keys (WASD by default) move a finger from the center, like the game's on-screen joystick."),
+            L("\"+ Cámara (ratón)\": el ratón arrastra un dedo en esa zona para mover la cámara (juegos de disparos).",
+              "\"+ Camera (mouse)\": the mouse drags a finger in that area to move the camera (shooters)."),
+            L("Arrastra para mover · rueda = tamaño · doble clic = asignar tecla · Supr o clic derecho = borrar · Guardar.",
+              "Drag to move · wheel = size · double-click = assign key · Delete or right click = remove · Save."),
+            L("Actívalo con el botón de mapeo táctil o Ctrl+Alt+T. Las teclas se muestran sobre la imagen (se puede desactivar).",
+              "Turn it on with the touch mapping button or Ctrl+Alt+T. Keys are shown over the image (can be turned off)."),
+            T("\"Activar al abrir la app\" activa el mapeo solo cada vez que abres ese juego.", "\"Activate when the app opens\" turns mapping on automatically whenever you open that game."),
+        ]),
+
+        new("profiles", "\uE8F1", "Perfiles por juego", "Per-game profiles",
+        [
+            P("La app detecta qué app está abierta en el teléfono. Si tiene perfil, aplica sus teclas y puede activar el gamepad o el mapeo táctil automáticamente; al salir del juego vuelve al modo teclado.",
+              "The app detects which app is open on the phone. If it has a profile, its keys are applied and the gamepad or touch mapping can turn on automatically; leaving the game returns to keyboard mode."),
+            L("Se crean con ✎ (mapeo táctil) o con \"Teclas del gamepad para el juego abierto…\".", "Create them with ✎ (touch mapping) or \"Gamepad keys for the open game…\"."),
+            L("En \"Juegos y gamepad → Perfiles por juego\" eliges qué activar o los borras.", "In \"Games & gamepad → Per-game profiles\" choose what to activate or delete them."),
+        ]),
+
+        new("desktop", "\uE7F8", "Modo escritorio (Samsung DeX / Android)", "Desktop mode (Samsung DeX / Android)",
+        [
+            P("En \"Transmisión → Modo de pantalla\" elige \"Escritorio\": se crea una pantalla virtual horizontal (por ejemplo 1920×1080) con un escritorio y ventanas, y el teléfono sigue usable por separado.",
+              "In \"Streaming → Display mode\" pick \"Desktop\": a landscape virtual display (e.g. 1920×1080) is created with a desktop and windows, and the phone stays usable separately."),
+            L("Samsung DeX: requiere One UI 8 o superior.", "Samsung DeX: requires One UI 8 or later."),
+            L("Otros teléfonos (Xiaomi, Pixel…): experimental. Si no aparece un escritorio, las apps se abren como ventanas flotantes: usa ○ o el botón Apps para abrirlas.",
+              "Other phones (Xiaomi, Pixel…): experimental. If no desktop appears, apps open as floating windows: use ○ or the Apps button to open them."),
+            L("Clic derecho = menú contextual. Los ajustes de escritorio que se activan se desactivan al detener.", "Right click = context menu. Desktop settings that get enabled are turned off when you stop."),
+            T("Combínalo con la luna del panel derecho para apagar la pantalla del teléfono mientras trabajas en el escritorio.",
+              "Combine it with the moon in the right panel to turn off the phone screen while you work on the desktop."),
+        ]),
+
+        new("files", "\uE8B7", "Archivos del teléfono", "Phone files",
+        [
+            P("Explora y copia fotos, videos y documentos del teléfono en la sección Archivos de la barra lateral (todo dentro de la app, sin ventanas aparte). Funciona con el teléfono conectado aunque no estés transmitiendo. También se abre con el botón 📁 del panel izquierdo o desde el ícono de la bandeja.",
+              "Browse and copy photos, videos and documents from the phone in the Files section of the sidebar (all inside the app, no separate windows). It works with the phone connected even when you are not streaming. It also opens with the 📁 button in the left panel or from the tray icon."),
+            L("Lugares rápidos: Cámara, Capturas, WhatsApp (imágenes, videos, documentos), Imágenes, Descargas, Documentos, Música, Películas y todo el almacenamiento.",
+              "Quick places: Camera, Screenshots, WhatsApp (images, videos, documents), Pictures, Downloads, Documents, Music, Movies and all storage."),
+            L("Miniaturas o lista (botón de cuadrícula), buscar en la carpeta y ordenar por fecha, nombre, tamaño o tipo. Las miniaturas se guardan en la PC: la segunda vez cargan al instante.",
+              "Thumbnails or list (grid button), search the folder and sort by date, name, size or type. Thumbnails are saved on the PC: the second time they load instantly."),
+            L("Selección: clic, Ctrl+clic (varios), Shift+clic (rango), Ctrl+A (todo). Doble clic abre una carpeta o el archivo en la PC.",
+              "Selection: click, Ctrl+click (several), Shift+click (range), Ctrl+A (all). Double-click opens a folder, or the file on the PC."),
+            L("\"Copiar a la PC\": a la carpeta indicada en \"Opciones de copia\" (por defecto Imágenes\\AndroidMirror\\<teléfono>). \"Ordenar por año y mes\" crea carpetas como 2026\\12 - Diciembre usando la fecha de la foto; \"Omitir los que ya tengo\" no copia dos veces lo mismo. Se conserva la fecha original. Muestra el avance, la velocidad y se puede cancelar.",
+              "\"Copy to PC\": to the folder shown in \"Copy options\" (default Pictures\\AndroidMirror\\<phone>). \"Sort by year and month\" creates folders like 2026\\12 - December using the photo's date; \"Skip files I already have\" never copies the same thing twice. The original date is kept. Shows progress and speed and can be cancelled."),
+            L("\"Importar fotos nuevas\": copia de Cámara, Capturas y WhatsApp solo lo que no has importado antes, ordenado por mes. La primera vez pregunta si quieres todo o solo los últimos 30 días.",
+              "\"Import new photos\": copies from Camera, Screenshots and WhatsApp only what you have not imported before, sorted by month. The first time it asks whether you want everything or only the last 30 days."),
+            L("Enviar al teléfono: botón \"Enviar al teléfono…\" o arrastra archivos desde Windows a la ventana; van a la carpeta abierta y las fotos aparecen en la galería.",
+              "Send to phone: \"Send to phone…\" button or drag files from Windows onto the window; they go to the open folder and photos appear in the gallery."),
+            K("Supr · F2 · F5 · Retroceso", "Eliminar (pide confirmación; no hay papelera) · Renombrar · Actualizar · Atrás",
+              "Delete (asks for confirmation; there is no recycle bin) · Rename · Refresh · Back"),
+            T("Por USB 2.0 se copian unos 25–30 MB/s. Con un cable USB 3 en un puerto USB 3 de la PC es varias veces más rápido.",
+              "Over USB 2.0 copies run at about 25–30 MB/s. With a USB 3 cable in a USB 3 port on the PC it is several times faster."),
+        ]),
+
+        new("appwindows", "\uE737", "Apps en ventanas independientes", "Apps in their own windows",
+        [
+            P("Abre cualquier app del teléfono en su propia ventana de Windows, con su nombre y su ícono en la barra de tareas. Puedes abrir varias a la vez; cada una corre en una pantalla virtual del teléfono, así que el teléfono (y la transmisión) siguen libres.",
+              "Open any phone app in its own Windows window, with its name and icon in the taskbar. You can open several at once; each runs on a virtual display of the phone, so the phone (and streaming) stay free."),
+            L("Sección Apps de la barra lateral (también con el botón Apps del panel izquierdo o el ícono de la bandeja): cuadrícula con íconos, búsqueda (Enter abre la primera) y filtros Todas / Mis apps / Sistema / Favoritas.",
+              "Apps section of the sidebar (also the Apps button in the left panel or the tray icon): icon grid, search (Enter opens the first) and All / My apps / System / Favorites filters."),
+            L("Clic = abrir en su ventana. Clic derecho = abrir en la pantalla del teléfono, agregar a favoritas (aparecen primero) o ver la información de la app en el teléfono.",
+              "Click = open in its window. Right-click = open on the phone screen, add to favorites (shown first) or see the app info on the phone."),
+            L("Cada ventana tiene paneles como la transmisión, solo con lo útil para una app. Izquierdo: batería, girar (vertical / horizontal, se recuerda por app), captura, grabar ⏺, apps, foco del teclado, siempre visible 📌, modo inmersivo, pantalla completa, ayuda y ✕ regresar al teléfono. Derecho: apagar la pantalla del teléfono, volumen y música. Abajo: ◁ Atrás, ○ reiniciar la app, □ abrir otra app.",
+              "Each window has panels like the stream, only with what is useful for an app. Left: battery, rotate (portrait / landscape, remembered per app), screenshot, record ⏺, apps, keyboard focus, always on top 📌, immersive mode, full screen, help and ✕ back to the phone. Right: turn off the phone screen, volume and music. Bottom: ◁ Back, ○ restart the app, □ open another app."),
+            K("F8", "Modo inmersivo (así abren las ventanas de apps): solo la app, sin bordes, paneles ni pestañas. Arriba queda una línea delgada • • •: arrástrala para mover la ventana; doble clic en ella pasa a ventana sin bordes (con paneles) y otro doble clic regresa al inmersivo. El botón ⧉ activa la ventana sin bordes. Se recuerda el modo de cada app.",
+              "Immersive mode (app windows open this way): just the app, no borders, panels or tabs. A thin • • • line stays at the top: drag it to move the window; double-click it to go to borderless window (with panels) and double-click again to return to immersive. The ⧉ button turns on the borderless window. Each app's mode is remembered."),
+            K("F11 · Esc · F1", "Pantalla completa · Salir de pantalla completa · Ayuda (también en las ventanas de apps)",
+              "Full screen · Exit full screen · Help (also in app windows)"),
+            L("Al cerrar la ventana la app NO se cierra: regresa a la pantalla del teléfono tal como estaba. Se recuerda la posición y el tamaño de cada app.",
+              "Closing the window does NOT close the app: it returns to the phone screen as it was. Each app's position and size is remembered."),
+            L("Las ventanas de apps no transmiten sonido (se queda en el teléfono o en la transmisión principal).", "App windows do not stream sound (it stays on the phone or in the main stream)."),
+            L("La rueda del mouse funciona como deslizar el dedo, también en las ventanas de apps.",
+              "The mouse wheel works like a finger swipe, in app windows too."),
+            T("Los íconos reales se extraen del teléfono la primera vez (unos segundos por app) y se guardan en la PC. Las apps bancarias o protegidas pueden verse en negro en una ventana: es una protección de Android.",
+              "Real icons are extracted from the phone the first time (a few seconds per app) and saved on the PC. Banking or protected apps may appear black in a window: that is an Android protection."),
+        ]),
+
+        new("apps", "\uE71D", "Instalar apps, enviar archivos y capturas", "Install apps, send files and screenshots",
+        [
+            L("Instalar APK / Enviar archivo: en Herramientas, o arrastrando a la ventana. Los archivos van a Descargas del teléfono.",
+              "Install APK / Send file: in Tools, or by dragging onto the window. Files go to the phone's Downloads."),
+            L("Capturas: Imágenes\\AndroidMirror. Grabaciones de video (opción \"Grabar video\"): Videos\\AndroidMirror.",
+              "Screenshots: Pictures\\AndroidMirror. Video recordings (\"Record video\" option): Videos\\AndroidMirror."),
+            L("Grabar en cualquier momento: botón ⏺ del panel izquierdo (transmisión o ventana de una app). Aparece un punto rojo con el tiempo; otro clic termina y guarda el MP4 en Videos\\AndroidMirror (con el sonido de las apps en Android 13 o superior). Al detener la transmisión la grabación se guarda sola.",
+              "Record at any time: ⏺ button in the left panel (stream or an app window). A red dot with the time appears; click again to stop and save the MP4 to Videos\\AndroidMirror (with app sound on Android 13 or later). Stopping the stream saves the recording automatically."),
+            L("Cámara del teléfono en una ventana: botón 📷 del panel izquierdo, Herramientas o la bandeja. Trasera o frontal, girar, tomar foto (Imágenes\\AndroidMirror) y siempre visible. Requiere Android 12 o superior.",
+              "Phone camera in a window: 📷 button in the left panel, Tools or the tray. Back or front, rotate, take a photo (Pictures\\AndroidMirror) and always on top. Requires Android 12 or later."),
+            L("Notificaciones del teléfono en Windows (General, apagadas por defecto): los mensajes y avisos nuevos de tus apps aparecen como notificación de Windows; clic = abrir esa app en su propia ventana. No aparecen mientras ves la transmisión, ni las persistentes o silenciosas.",
+              "Phone notifications in Windows (General, off by default): new messages and alerts from your apps appear as Windows notifications; click = open that app in its own window. They don't appear while you watch the stream, nor ongoing or silent ones."),
+            L("Escribir texto en el teléfono y comando adb shell: en Herramientas.", "Type text on the phone and adb shell command: in Tools."),
+        ]),
+
+        new("wifi", "\uE701", "Conexión por Wi‑Fi y hotspot", "Wi‑Fi and hotspot connection",
+        [
+            L("\"Activar Wi‑Fi desde USB\": con el cable conectado, actívalo y luego desconecta el cable. El teléfono y la PC deben estar en la misma red.",
+              "\"Enable Wi‑Fi from USB\": with the cable connected, enable it and then unplug the cable. Phone and PC must be on the same network."),
+            L("Reconexión automática: la app vuelve a conectar el último teléfono por Wi‑Fi cuando está disponible.", "Auto reconnect: the app reconnects the last phone over Wi‑Fi when it is available."),
+            L("Hotspot: conecta la PC a la red compartida del teléfono y presiona \"Conectar por hotspot\" (la IP se detecta sola).",
+              "Hotspot: connect the PC to the phone's shared network and press \"Connect via hotspot\" (the IP is detected automatically)."),
+            L("Android 11+: también puedes usar \"Emparejar\" con el código de \"Depuración inalámbrica\".", "Android 11+: you can also \"Pair\" with the \"Wireless debugging\" code."),
+            T("En redes corporativas o de invitados, los dispositivos a veces no se ven entre sí; usa USB o el hotspot del teléfono.",
+              "On corporate or guest networks devices often can't see each other; use USB or the phone's hotspot."),
+        ]),
+
+        new("general", "\uE713", "Bandeja, inicio con Windows y apariencia", "Tray, Windows startup and appearance",
+        [
+            L("Cerrar la configuración la deja en la bandeja (junto al reloj). Para salir por completo: clic derecho en el ícono → Salir.",
+              "Closing settings keeps it in the tray (next to the clock). To exit completely: right-click the icon → Exit."),
+            L("\"Iniciar con Windows\": arranca oculta en la bandeja.", "\"Start with Windows\": starts hidden in the tray."),
+            L("\"Al conectar este teléfono\": preguntar, transmitir automáticamente o no hacer nada. Las opciones se guardan para cada teléfono.",
+              "\"When this phone connects\": ask, stream automatically or do nothing. Options are saved per phone."),
+            L("Apariencia: tema Claro, Oscuro, Medianoche (negro puro) o Automático, 8 colores de acento y fondo translúcido (Windows 11).",
+              "Appearance: Light, Dark, Midnight (pure black) or Automatic theme, 8 accent colors and translucent background (Windows 11)."),
+            L("Idioma: Español (México) o English, en General.", "Language: Español (México) or English, in General."),
+        ]),
+
+        new("update", "\uE895", "Actualizar la app", "Updating the app",
+        [
+            P("Actualización automática (General → Actualización): al abrir la app busca una versión nueva en GitHub y te pregunta si quieres instalarla; con la casilla \"Instalar automáticamente\" lo hace sola cuando no estás transmitiendo. \"Buscar actualizaciones ahora\" la revisa en el momento. Siempre se guarda un respaldo y se conservan tus ajustes.",
+              "Automatic update (General → Update): when the app opens it looks for a new version on GitHub and asks if you want to install it; with the \"Install automatically\" box it does it on its own when you are not streaming. \"Check for updates now\" checks right away. A backup is always saved and your settings are kept."),
+            P("General → \"Actualizar desde archivo .zip…\": elige el .zip de la nueva versión. Se guarda un respaldo de la versión actual (con tus ajustes) en la carpeta AndroidMirror_backups, se reemplazan los archivos y la app se reinicia sola.",
+              "General → \"Update from .zip file…\": pick the new version's .zip. A backup of the current version (with your settings) is saved in the AndroidMirror_backups folder, the files are replaced and the app restarts itself."),
+            L("\"Iniciar con Windows\" se conserva solo si estaba activo.", "\"Start with Windows\" is kept only if it was on."),
+            L("Sin preguntas: AndroidMirror.exe --apply-update archivo.zip", "Silent: AndroidMirror.exe --apply-update file.zip"),
+        ]),
+
+        new("safety", "\uE72E", "Qué cambia en el teléfono y cómo se restaura", "What changes on the phone and how it is restored",
+        [
+            P("La app solo cambia cosas temporalmente y las regresa al detener, al cerrar la app, al desconectar el cable o incluso si la app se cierra de golpe (un pequeño \"vigía\" en el teléfono hace la limpieza).",
+              "The app only changes things temporarily and restores them when you stop, close the app, unplug the cable or even if the app crashes (a small \"watcher\" on the phone does the cleanup)."),
+            L("Resolución y DPI (si los cambiaste) → originales.", "Resolution and DPI (if you changed them) → originals."),
+            L("Teclado en pantalla oculto → como estaba.", "Hidden on-screen keyboard → as it was."),
+            L("Ajustes del modo escritorio → valores originales.", "Desktop mode settings → original values."),
+            L("Pantalla apagada con la luna → se vuelve a encender.", "Screen turned off with the moon → turned back on."),
+            L("Al detener, la música o video del teléfono se pone en pausa.", "On stop, music or video on the phone is paused."),
+            T("No se instala nada en el teléfono. El control virtual y la conexión desaparecen al terminar.", "Nothing is installed on the phone. The virtual controller and connection disappear when you finish."),
+        ]),
+
+        new("trouble", "\uE9CE", "Solución de problemas", "Troubleshooting",
+        [
+            L("No aparece el teléfono: revisa el cable (de datos), la \"Depuración USB\" y acepta el aviso en el teléfono. Presiona ↻ junto al teléfono.",
+              "Phone not listed: check the (data) cable, \"USB debugging\" and accept the prompt on the phone. Press ↻ next to the phone."),
+            L("\"unauthorized\" / naranja: desbloquea el teléfono y acepta \"¿Permitir depuración USB?\".", "\"unauthorized\" / orange: unlock the phone and accept \"Allow USB debugging?\"."),
+            L("Se ve pero no responde el ratón/teclado (Xiaomi): activa \"Depuración USB (ajustes de seguridad)\".", "Visible but mouse/keyboard don't work (Xiaomi): enable \"USB debugging (Security settings)\"."),
+            L("Imagen entrecortada: baja la resolución de video o el bitrate, usa H.265 o \"Fluidez: Suave\", o conecta por USB.",
+              "Choppy picture: lower video resolution or bitrate, use H.265 or \"Smoothness: Smooth\", or connect via USB."),
+            L("Sin sonido en la PC: revisa \"Salida de audio\" (Automático deja el sonido en el teléfono si hay audífonos). Requiere Android 11+.",
+              "No sound on the PC: check \"Audio output\" (Automatic keeps sound on the phone if headphones are connected). Requires Android 11+."),
+            L("El ratón no se mueve fuera de la pantalla del teléfono: estás en gamepad/mapeo táctil con el ratón capturado; mantén Alt o vuelve al modo teclado.",
+              "The mouse won't leave the phone screen: you are in gamepad/touch mode with the mouse captured; hold Alt or return to keyboard mode."),
+            L("No veo los paneles: estás en modo inmersivo; presiona F8 o haz doble clic en la línea • • • de arriba.", "I don't see the panels: you are in immersive mode; press F8 or double-click the • • • line at the top."),
+            L("Una app se ve en negro en su ventana: es una app protegida (bancos, streaming con DRM); ábrela en la pantalla del teléfono (clic derecho en el menú de apps).",
+              "An app looks black in its window: it is a protected app (banking, DRM streaming); open it on the phone screen (right-click in the app menu)."),
+            L("Un ícono aparece con la inicial: esa app no trae un ícono que se pueda extraer (o aún se está extrayendo). Se puede desactivar abajo en la sección Apps (\"Íconos reales\").",
+              "An icon shows an initial: that app has no extractable icon (or it is still being extracted). It can be turned off in \"Files & apps\"."),
+            L("La ventana aparece de otro tamaño con varios monitores: ya se corrigió en v1.7 (monitores con distinta escala, p. ej. laptop al 150 %).",
+              "The window appears at another size with several monitors: fixed in v1.7 (monitors with different scaling, e.g. a laptop at 150%)."),
+            L("Los atajos no responden: haz clic una vez sobre la ventana de transmisión para ponerla al frente.", "Shortcuts don't respond: click once on the streaming window to bring it to the front."),
+            L("Qué pasó: la sección \"Actividad\" muestra el registro detallado de todo lo que hace la app.", "What happened: the \"Activity\" section shows the detailed log of everything the app does."),
+        ]),
+
+        new("about", "\uE946", "Acerca de", "About",
+        [
+            P("Android Mirror es una app portátil para Windows 10/11 (64 bits). Ajustes y perfiles: %APPDATA%\\AndroidMirror\\settings.json.",
+              "Android Mirror is a portable app for Windows 10/11 (64-bit). Settings and profiles: %APPDATA%\\AndroidMirror\\settings.json."),
+            P("Incluye scrcpy 5.1 (Genymobile, Apache License 2.0; ver scrcpy\\LICENSE.txt) y Android Debug Bridge (ADB).",
+              "Includes scrcpy 5.1 (Genymobile, Apache License 2.0; see scrcpy\\LICENSE.txt) and Android Debug Bridge (ADB)."),
+        ]),
+    ];
+}

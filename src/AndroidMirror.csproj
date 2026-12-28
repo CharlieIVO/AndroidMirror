@@ -1,0 +1,35 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <!-- WinForms solo para el Ã­cono de la bandeja (NotifyIcon) -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <!-- El manifiesto de DPI es necesario para WPF/scrcpy; el aviso es solo para apps WinForms -->
+    <!-- WPF0001: el tema Fluent de WPF (modo claro/oscuro) estÃ¡ marcado como experimental -->
+    <NoWarn>$(NoWarn);WFO0003;WPF0001</NoWarn>
+    <AssemblyTitle>Android Mirror</AssemblyTitle>
+    <Product>Android Mirror</Product>
+    <Version>1.9.0</Version>
+  </PropertyGroup>
+
+  <!-- Evita conflictos de nombres entre WPF y WinForms (Button, MessageBox, Application...) -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Resource Include="app.ico" />
+    <Resource Include="Assets\icon-cristal-1024.png" />
+  </ItemGroup>
+
+  <!-- scrcpy + ADB (Apache 2.0 / Android Platform Tools) se copian junto al .exe -->
+  <ItemGroup>
+    <None Include="..\tools\scrcpy-win64-v5.1\**\*" LinkBase="scrcpy" CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
+</Project>
