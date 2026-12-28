@@ -52,6 +52,7 @@ public sealed class AppSession
         _maxSize = maxSize;
         _phone = phoneSize.W > 0 ? (Math.Min(phoneSize.W, phoneSize.H), Math.Max(phoneSize.W, phoneSize.H)) : (1080, 2400);
         _landscape = settings.AppWindowLandscape.TryGetValue(app.Package, out var l) && l;
+        _noDecor = settings.AppVdNoDecorSerials.Contains(serial);
         _swiper = new WheelSwiper(EnsureControlAsync);
 
         var win = new StreamWindow();
@@ -126,6 +127,18 @@ public sealed class AppSession
         return _landscape ? (h, w, 420) : (w, h, 420);
     }
 
+    private bool _noDecor, _retriedNoDecor;
+    private int _testNoVdAttempts;
+
+    /// <summary>Solo pruebas (variable ANDROIDMIRROR_TEST_NOVD): simula un teléfono que no crea la pantalla virtual.</summary>
+    private bool TestNoVirtualDisplay()
+    {
+        var v = Environment.GetEnvironmentVariable("ANDROIDMIRROR_TEST_NOVD");
+        if (string.IsNullOrEmpty(v)) return false;
+        _testNoVdAttempts++;
+        return v == "2" || _testNoVdAttempts == 1;
+    }
+
     private async Task StartAsync()
     {
         var (w, h, dpi) = DisplaySize();
@@ -147,14 +160,19 @@ public sealed class AppSession
                 // "mantener despierto" lo maneja la transmisión principal (si no, al cerrar una ventana se restauraría para todas)
                 StayAwake = false,
                 StartOffscreen = true,
-                NewDisplay = $"{w}x{h}/{dpi}",
+                // (v1.9.2) pruebas: ANDROIDMIRROR_TEST_NOVD=1 simula un teléfono que no crea la pantalla virtual (solo el 1.er intento); =2 siempre
+                NewDisplay = TestNoVirtualDisplay() ? null : $"{w}x{h}/{dpi}",
                 StartApp = _app.Package,
                 KeepAppsOnClose = true,
+                NoVdSystemDecorations = _noDecor,
             });
             _session = session;
             session.OutputReceived += line =>
             {
-                if (line.Contains("ERROR", StringComparison.OrdinalIgnoreCase)) _log($"[{_app.Name}] {line}");
+                // (v1.9.2) también los avisos (WARN) y lo relacionado con la pantalla virtual: sirven para diagnosticar teléfonos nuevos
+                if (line.Contains("ERROR", StringComparison.OrdinalIgnoreCase) || line.Contains("WARN", StringComparison.OrdinalIgnoreCase)
+                    || line.Contains("display", StringComparison.OrdinalIgnoreCase))
+                    _log($"[{_app.Name}] {line}");
             };
             session.Exited += code => Window.Dispatcher.BeginInvoke(() =>
             {
@@ -170,6 +188,27 @@ public sealed class AppSession
                 Window.SetWaitText(Loc.F("No se pudo abrir {0} en una ventana.", _app.Name));
                 return;
             }
+            // (v1.9.2) ¿Se creó de verdad la pantalla virtual? Si no (p. ej. algunos Samsung), scrcpy duplica la pantalla
+            // principal y la "ventana de la app" dejaría navegar por todo el teléfono. Se reintenta sin decoraciones
+            // del sistema y, si tampoco, se avisa en vez de mostrar el teléfono completo.
+            for (var i = 0; i < 15 && session.VirtualDisplayId <= 0; i++) await Task.Delay(100);
+            if (session.VirtualDisplayId <= 0)
+            {
+                StopSession();
+                if (!_noDecor && !_retriedNoDecor)
+                {
+                    _retriedNoDecor = true;
+                    _noDecor = true;
+                    _log(Loc.T("⚠ El teléfono no creó la pantalla virtual; se reintenta en modo de compatibilidad…"));
+                    await Task.Delay(600);
+                    await StartAsync();
+                    return;
+                }
+                _log(Loc.F("✖ {0}: el teléfono no permitió crear una pantalla virtual para la app.", _app.Name));
+                Window.SetWaitText(Loc.F("Este teléfono no permite abrir {0} en una ventana individual (no se pudo crear la pantalla virtual). La app quedó abierta en el teléfono: úsala desde la transmisión principal.", _app.Name));
+                return;
+            }
+            if (_noDecor && _settings.AppVdNoDecorSerials.Add(Serial)) _settings.Save();   // recordar que este teléfono lo necesita
             await Window.AttachAsync(hwnd);
             _log(Loc.F("🪟 {0} abierta en su propia ventana (pantalla virtual {1}).", _app.Name, session.VirtualDisplayId));
             Attached?.Invoke();

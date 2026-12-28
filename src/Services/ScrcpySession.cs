@@ -35,6 +35,9 @@ public sealed class ScrcpyOptions
     /// <summary>(v1.7) Al cerrar, la app regresa a la pantalla del teléfono en vez de cerrarse.</summary>
     public bool KeepAppsOnClose { get; init; }
 
+    /// <summary>(v1.9.2) Pantalla virtual sin "decoraciones del sistema" (lanzador/barras): para teléfonos como Samsung que fallan con ellas.</summary>
+    public bool NoVdSystemDecorations { get; init; }
+
     /// <summary>(v1.8) Transmitir la cámara del teléfono: "back" (trasera) o "front" (frontal). null = la pantalla.</summary>
     public string? CameraFacing { get; init; }
 
@@ -130,6 +133,7 @@ public sealed class ScrcpySession : IDisposable
         }
         if (!string.IsNullOrEmpty(o.StartApp)) a.Add($"--start-app={o.StartApp}");
         if (o.KeepAppsOnClose) a.Add("--no-vd-destroy-content");
+        if (o.NoVdSystemDecorations && !string.IsNullOrEmpty(o.NewDisplay)) a.Add("--no-vd-system-decorations");
 
         var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
         var session = new ScrcpySession(p);

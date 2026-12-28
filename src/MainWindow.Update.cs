@@ -98,23 +98,33 @@ public partial class MainWindow
             }
 
             // Descargar (con avance) e instalar con el mismo mecanismo que "Actualizar desde .zip"
+            var verLabel = Updater.VersionLabel(latest.Version);
+            var win = NewProgressWindow(withDownload: true, $"{Updater.VersionLabel(installed)} → {verLabel}");
             string zip;
             try
             {
-                var progress = new Progress<double>(p => SetUpdateStatus(Loc.F("Descargando la versión {0}… {1:0}%", Updater.VersionLabel(latest.Version), p * 100)));
+                win.SetStep("download", Loc.F("Descargando la versión {0}…", verLabel), 0, $"0 / {latest.AssetSize / 1048576.0:0.0} MB");
+                var progress = new Progress<double>(p =>
+                {
+                    var txt = Loc.F("Descargando la versión {0}… {1:0}%", verLabel, p * 100);
+                    SetUpdateStatus(txt);
+                    win.SetStep("download", Loc.F("Descargando la versión {0}…", verLabel), p * 100,
+                        $"{p * latest.AssetSize / 1048576.0:0.0} / {latest.AssetSize / 1048576.0:0.0} MB");
+                });
                 Log(Loc.F("Descargando {0}…", latest.AssetName));
-                zip = await GitHubUpdater.DownloadAsync(latest, progress);
+                zip = await GitHubUpdater.DownloadAsync(latest, progress,
+                    verifying: () => win.SetStep("verify", Loc.T("Verificando la descarga…")));
             }
             catch (Exception ex)
             {
                 var msg = Loc.F("No se pudo descargar la actualización: {0}", ex.Message);
                 SetUpdateStatus(msg);
                 Log(msg);
-                if (!startup) MessageBox.Show(this, msg, "Android Mirror", MessageBoxButton.OK, MessageBoxImage.Warning);
+                win.Fail(msg);
                 return;
             }
             SetUpdateStatus(Loc.T("Instalando la actualización…"));
-            await ApplyUpdateAsync(zip, interactive: false);
+            await ApplyUpdateAsync(zip, interactive: false, win);
         }
         finally
         {
@@ -134,18 +144,38 @@ public partial class MainWindow
     /// Actualiza desde un .zip. interactive=false se usa con el argumento --apply-update RUTA.zip
     /// (actualización silenciosa, sin preguntas).
     /// </summary>
-    private async Task ApplyUpdateAsync(string zipPath, bool interactive)
+    private UpdateProgressWindow NewProgressWindow(bool withDownload, string versionText)
+    {
+        var steps = new List<(string, string)>();
+        if (withDownload)
+        {
+            steps.Add(("download", Loc.T("Descargar la actualización")));
+            steps.Add(("verify", Loc.T("Verificar la descarga")));
+        }
+        steps.Add(("check", Loc.T("Revisar el paquete")));
+        steps.Add(("stop", Loc.T("Detener la transmisión y los procesos")));
+        steps.Add(("backup", Loc.T("Guardar un respaldo de la versión actual")));
+        steps.Add(("install", Loc.T("Instalar los archivos nuevos")));
+        steps.Add(("restart", Loc.T("Reiniciar Android Mirror")));
+        var w = new UpdateProgressWindow(versionText, steps);
+        w.Show();
+        return w;
+    }
+
+    private async Task ApplyUpdateAsync(string zipPath, bool interactive, UpdateProgressWindow? win = null)
     {
         UpdatePackage pkg;
         try
         {
             Log(Loc.T("Revisando el archivo de actualización…"));
+            win?.SetStep("check", Loc.T("Revisando el paquete…"));
             pkg = await Task.Run(() => Updater.Prepare(zipPath));
         }
         catch (Exception ex)
         {
             Log(Loc.F("Actualización no válida: {0}", ex.Message));
-            if (interactive)
+            win?.Fail(Loc.F("Actualización no válida: {0}", ex.Message));
+            if (interactive && win == null)
                 MessageBox.Show(this, Loc.F("Actualización no válida: {0}", ex.Message), "Android Mirror",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
@@ -161,6 +191,8 @@ public partial class MainWindow
 
         // 1) Detener todo lo que use archivos de la app (scrcpy, vigías y servidor ADB)
         Log(Loc.T("Preparando la actualización…"));
+        win ??= NewProgressWindow(withDownload: false, $"{Updater.VersionLabel(cur)} → {Updater.VersionLabel(pkg.NewVersion)}");
+        win.SetStep("stop", Loc.T("Deteniendo la transmisión y los procesos…"));
         _deviceTimer.Stop();
         _session?.Dispose();
         _session = null;
@@ -179,24 +211,27 @@ public partial class MainWindow
         // 2) Respaldo + 3) reemplazo de archivos
         try
         {
+            win.SetStep("backup", Loc.T("Guardando un respaldo de la versión actual…"));
             var backup = await Task.Run(Updater.Backup);
             Log(Loc.F("Respaldo guardado en: {0}", backup));
             await Task.Delay(500);
+            win.SetStep("install", Loc.T("Instalando los archivos nuevos…"));
             await Task.Run(() => Updater.Apply(pkg));
         }
         catch (Exception ex)
         {
             Log(Loc.F("No se pudo actualizar: {0}", ex.Message));
-            if (interactive)
-                MessageBox.Show(this, Loc.F("No se pudo actualizar: {0}", ex.Message), "Android Mirror",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+            win.Fail(Loc.F("No se pudo actualizar: {0}", ex.Message));
             _deviceTimer.Start();
             return;
         }
 
         // 4) Abrir la versión nueva y cerrar esta
         Log(Loc.T("Actualización instalada. Reiniciando…"));
+        win.SetStep("restart", Loc.T("Listo. Reiniciando Android Mirror…"));
+        await Task.Delay(1200);   // que se alcance a ver el último paso
         Updater.Relaunch();
+        win.Finish();
         _exiting = true;
         _exitDone = true;
         _tray?.Dispose();

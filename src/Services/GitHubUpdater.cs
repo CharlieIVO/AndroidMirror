@@ -75,7 +75,7 @@ public static class GitHubUpdater
     public static bool IsNewer(ReleaseInfo r) => r.Version > InstalledVersion;
 
     /// <summary>Descarga el .zip a una carpeta temporal y comprueba su tamaño (y su SHA-256 si GitHub lo informa).</summary>
-    public static async Task<string> DownloadAsync(ReleaseInfo r, IProgress<double>? progress, CancellationToken ct = default)
+    public static async Task<string> DownloadAsync(ReleaseInfo r, IProgress<double>? progress, Action? verifying = null, CancellationToken ct = default)
     {
         var dir = Path.Combine(Path.GetTempPath(), "AndroidMirror_update_dl");
         Directory.CreateDirectory(dir);
@@ -101,6 +101,7 @@ public static class GitHubUpdater
                 }
             }
         }
+        verifying?.Invoke();
         if (new FileInfo(file).Length != r.AssetSize)
             throw new InvalidDataException(Loc.T("La descarga quedó incompleta."));
         if (r.Sha256 != null)

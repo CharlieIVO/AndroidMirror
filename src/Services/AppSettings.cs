@@ -142,6 +142,7 @@ public sealed class AppSettings
     // Las posiciones de v1.7 eran de ventanas sin paneles (muy angostas): v1.8 guarda las suyas aparte
     public Dictionary<string, SavedPlacement> AppWindowPlacementsV18 { get; set; } = [];
     public string CameraFacing { get; set; } = "back";
+    public HashSet<string> AppVdNoDecorSerials { get; set; } = [];   // (v1.9.2) teléfonos que necesitan la pantalla virtual sin decoraciones (p. ej. Samsung)
     public Dictionary<string, int> CameraOrientation { get; set; } = [];   // (v1.9) giro recordado por cámara (front / back)
     // (v1.9) Actualización automática desde GitHub
     public bool UpdateCheckOnStart { get; set; } = true;     // buscar al iniciar (y preguntar)
