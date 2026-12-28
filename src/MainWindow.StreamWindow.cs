@@ -34,12 +34,7 @@ public partial class MainWindow
         win.SetPanels(_settings.LeftPanelOpen, _settings.RightPanelOpen, _settings.BottomPanelOpen);
         win.SetBorderless(_settings.StreamBorderless, announce: false);
         // (v1.8.2) Modo inmersivo para transmisión principal
-        win.SetImmersive(_settings.StreamImmersive, announce: false);
-        win.ImmersiveChanged += on =>
-        {
-            _settings.StreamImmersive = on;
-            _settings.Save();
-        };
+        win.SetImmersive(true, announce: false);   // (v1.9.1) la transmisión siempre abre en inmersivo
         // (v1.8.2) Brillo por software
         win.SetBrightness(_settings.Brightness);
         win.BrightnessChanged += value =>

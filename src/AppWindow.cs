@@ -74,12 +74,7 @@ public sealed class AppSession
             _settings.AppBottomPanel = bottom;
             _settings.Save();
         };
-        win.ImmersiveChanged += on =>
-        {
-            if (on) _settings.AppsWithPanels.Remove(_app.Package);
-            else _settings.AppsWithPanels.Add(_app.Package);
-            _settings.Save();
-        };
+
         // (v1.8.2) Propagar brillo hacia la ventana principal para que se guarde en settings
         win.BrightnessChanged += value =>
         {
@@ -96,7 +91,7 @@ public sealed class AppSession
         {
             // (v1.8.1) Inmersivo por defecto (salvo que esa app la hayas dejado con paneles). Se aplica cuando la
             // ventana ya terminó de acomodarse (la posición guardada se aplica en dos pasadas; si no, la deshacía).
-            if (!_settings.AppsWithPanels.Contains(_app.Package))
+            // (v1.9.1) Siempre abre en inmersivo (el modo con paneles es solo temporal: doble clic en • • •)
             {
                 var announce = _settings.ImmersiveHintCount < 3;
                 if (announce) { _settings.ImmersiveHintCount++; _settings.Save(); }

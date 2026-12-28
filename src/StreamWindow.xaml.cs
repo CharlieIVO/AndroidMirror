@@ -667,7 +667,24 @@ public partial class StreamWindow : Window
     /// ocultar un panel, volver a la ventana con Alt+Tab…). Se hace un instante después para que gane a WPF.
     /// </summary>
     private void RefocusScreenSoon() =>
-        Dispatcher.BeginInvoke(FocusScreen, DispatcherPriority.ContextIdle);
+        Dispatcher.BeginInvoke(() => RefocusWhenMouseUp(0), DispatcherPriority.ContextIdle);
+
+    /// <summary>
+    /// (v1.9.1) Si el foco pasa a la pantalla del teléfono mientras el botón del ratón sigue presionado (el clic que
+    /// activa la ventana), WPF pierde el clic y el botón no responde. Se espera a que se suelte el botón.
+    /// </summary>
+    private void RefocusWhenMouseUp(int tries)
+    {
+        if (tries < 30 && (Mouse.LeftButton == MouseButtonState.Pressed || Mouse.RightButton == MouseButtonState.Pressed
+                           || (System.Windows.Forms.Control.MouseButtons & System.Windows.Forms.MouseButtons.Left) != 0))
+        {
+            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
+            t.Tick += (_, _) => { t.Stop(); RefocusWhenMouseUp(tries + 1); };
+            t.Start();
+            return;
+        }
+        FocusScreen();
+    }
 
     private bool _editingText;   // reservado: si algún día hay un cuadro de texto en esta ventana, no robarle el foco
 

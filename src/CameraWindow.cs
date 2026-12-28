@@ -24,6 +24,9 @@ public sealed class CameraWindow : Window
     private int _orientation;
     private bool _closing, _restarting;
 
+    /// <summary>Giro inicial que deja la imagen derecha en el Xiaomi 14 Ultra (frontal 270°, trasera 90°); se recuerda lo que elijas.</summary>
+    private static int DefaultOrientation(string facing) => facing == "front" ? 270 : 90;
+
     public string Serial => _serial;
 
     public CameraWindow(AppSettings settings, string serial, string model, string scrcpyExe, string adbExe, Action<string> log)
@@ -34,7 +37,7 @@ public sealed class CameraWindow : Window
         _scrcpyExe = scrcpyExe;
         _adbExe = adbExe;
         _log = log;
-        _orientation = settings.CameraOrientation.TryGetValue(settings.CameraFacing, out var savedOrientation) ? savedOrientation : 0;
+        _orientation = settings.CameraOrientation.TryGetValue(settings.CameraFacing, out var savedOrientation) ? savedOrientation : DefaultOrientation(settings.CameraFacing);
         Title = Loc.F("Cámara — {0}", model);
         Width = 960;
         Height = 620;
@@ -52,7 +55,7 @@ public sealed class CameraWindow : Window
         _facingButton.Click += async (_, _) =>
         {
             _settings.CameraFacing = _settings.CameraFacing == "front" ? "back" : "front";
-            _orientation = _settings.CameraOrientation.TryGetValue(_settings.CameraFacing, out var o) ? o : 0;
+            _orientation = _settings.CameraOrientation.TryGetValue(_settings.CameraFacing, out var o) ? o : DefaultOrientation(_settings.CameraFacing);
             _settings.Save();
             await RestartAsync();
         };
