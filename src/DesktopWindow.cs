@@ -119,6 +119,8 @@ public sealed class DesktopWindow : Window
         BuildQuickFlyout();
         BuildChrome();
 
+        // las ventanas internas son ventanas de Windows aparte (propiedad de esta): siguen a la del escritorio cuando se mueve
+        SourceInitialized += (_, _) => HwndSource.FromHwnd(Handle)?.AddHook(DeskHook);
         SizeChanged += (_, _) => Dispatcher.BeginInvoke(RelayoutFrames, DispatcherPriority.Render);
         DpiChanged += (_, e) =>
         {
@@ -148,6 +150,28 @@ public sealed class DesktopWindow : Window
 
     // ---------------------------------------------------------------- Ventanas internas
 
+    private POINT _lastOrigin;
+    private bool _originKnown;
+
+    private IntPtr DeskHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == 0x0047) FollowDesktop();   // WM_WINDOWPOSCHANGED
+        return IntPtr.Zero;
+    }
+
+    /// <summary>Si el origen del área cliente cambió (la ventana del escritorio se movió), desplaza todas las ventanas internas igual.</summary>
+    private void FollowDesktop()
+    {
+        var p = new POINT();
+        ClientToScreen(Handle, ref p);
+        if (!_originKnown) { _lastOrigin = p; _originKnown = true; return; }
+        int dx = p.X - _lastOrigin.X, dy = p.Y - _lastOrigin.Y;
+        _lastOrigin = p;
+        if (dx == 0 && dy == 0) return;
+        foreach (var f in _frames) f.OffsetScreen(dx, dy);
+        PlaceDim();
+    }
+
     /// <summary>Zona donde viven las ventanas (entre la barra superior y el dock), en píxeles relativos a la ventana.</summary>
     public (int X, int Y, int W, int H) AreaPx()
     {
@@ -161,8 +185,10 @@ public sealed class DesktopWindow : Window
     {
         var frame = new AppFrame(new WindowInteropHelper(this).EnsureHandle(), title, icon, bounds, Style, AreaPx, () => Scale);
         _frames.Add(frame);
-        frame.Activated += () => SetActive(frame);
+        frame.Activated += () => { SetActive(frame); RaiseDim(); };
         frame.BringToFront();
+        RaiseDim();
+        Dispatcher.BeginInvoke(RaiseDim, DispatcherPriority.ContextIdle);   // Windows activa la ventana nueva después de crearla: la capa de brillo vuelve arriba
         return frame;
     }
 
@@ -209,23 +235,14 @@ public sealed class DesktopWindow : Window
         }
     }
 
-    /// <summary>Si el foco del teclado está dentro de una ventana interna (clic en la imagen), esa ventana pasa al frente.</summary>
+    /// <summary>Si Windows activó una ventana interna (clic, Alt+Tab…), esa ventana pasa a ser la activa del escritorio.</summary>
     private void PollFocus()
     {
-        if (_frames.Count == 0 || !IsActive) return;
-        var h = GetFocus();
-        while (h != IntPtr.Zero)
-        {
-            var f = _frames.FirstOrDefault(x => x.Handle == h);
-            if (f != null)
-            {
-                if (f != _active && !f.IsMinimized) f.BringToFront();
-                return;
-            }
-            h = GetParent(h);
-        }
+        if (_frames.Count == 0) return;
+        var fg = GetForegroundWindow();
+        var f = _frames.FirstOrDefault(x => x.Handle == fg);
+        if (f != null && f != _active && !f.IsMinimized) f.BringToFront();
     }
-
     /// <summary>Minimiza todas las ventanas; otra vez las restaura.</summary>
     private List<AppFrame> _hiddenByShowDesktop = [];
     public void ShowDesktopToggle()
@@ -315,10 +332,21 @@ public sealed class DesktopWindow : Window
         }
     }
 
+    /// <summary>Colores del tema en el menú y en todos sus elementos (si no, el texto puede heredar el color del fondo y no verse).</summary>
+    private static void ThemeMenu(ItemsControl menu)
+    {
+        menu.SetResourceReference(Control.ForegroundProperty, "AmText");
+        menu.FontFamily = new FontFamily("Segoe UI");   // el menú hereda la fuente del botón que lo abre (Segoe MDL2 = solo cuadros)
+        menu.FontSize = 13;
+        if (menu is ContextMenu) menu.SetResourceReference(Control.BackgroundProperty, "AmWindowBg");
+        foreach (var item in menu.Items)
+            if (item is MenuItem mi) { mi.SetResourceReference(Control.ForegroundProperty, "AmText"); ThemeMenu(mi); }
+    }
+
     private ContextMenu BuildDesktopMenu()
     {
         var menu = new ContextMenu();
-        menu.Opened += (_, _) => { menu.Items.Clear(); FillDesktopMenu(menu.Items); };
+        menu.Opened += (_, _) => { menu.Items.Clear(); FillDesktopMenu(menu.Items); ThemeMenu(menu); };
         menu.Items.Add(new MenuItem());   // para que se abra; se rellena en Opened
         return menu;
     }
@@ -431,6 +459,7 @@ public sealed class DesktopWindow : Window
             menuButton.Click += (_, _) =>
             {
                 var m = new ContextMenu { PlacementTarget = menuButton, Placement = PlacementMode.Bottom };
+                m.Opened += (_, _) => ThemeMenu(m);
                 var open = new MenuItem { Header = Loc.T("Todas las apps (Launchpad)") }; open.Click += (_, _) => ToggleLauncher(); m.Items.Add(open);
                 m.Items.Add(new Separator());
                 void Cmd(string text, string cmd) { var mi = new MenuItem { Header = text }; mi.Click += (_, _) => Command?.Invoke(cmd); m.Items.Add(mi); }
@@ -521,6 +550,7 @@ public sealed class DesktopWindow : Window
 
     public void SetItems(IReadOnlyList<ShellItem> items)
     {
+        _activeName.Text = _active?.Title ?? "";
         // No se redibujan los botones mientras hay un clic a medias (si no, el clic se pierde)
         if (Mouse.LeftButton == MouseButtonState.Pressed && (_dockHost.IsMouseOver))
         {
@@ -637,7 +667,7 @@ public sealed class DesktopWindow : Window
 
     private void BuildLauncherShell()
     {
-        _launcher.Background = new SolidColorBrush(Color.FromArgb(0xD0, 0x0E, 0x10, 0x18));
+        _launcher.Background = new SolidColorBrush(Color.FromArgb(0x16, 0x0E, 0x10, 0x18));
         _launcher.MouseLeftButtonDown += (_, e) => { if (e.OriginalSource == _launcher) CloseLauncher(); };
         _launcherPanel = new Border
         {
@@ -676,17 +706,30 @@ public sealed class DesktopWindow : Window
         var w = new StartMenuWindow(StartView, cmd => Command?.Invoke(cmd));
         _start = w;
         w.Closed += (_, _) => { _start = null; _startClosedAt = DateTime.Now; };
+        w.ShowActivated = false;
         w.Show();
         var hwnd = new WindowInteropHelper(w).Handle;
         var me = Handle;
         if (hwnd != IntPtr.Zero && GetWindowRect(me, out var r))
         {
             var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
-            var wpx = (int)Math.Round(w.Width * dpi);
-            var hpx = (int)Math.Min(Math.Round(w.Height * dpi), (r.B - r.T) - (int)(WinTaskbar * dpi) - 20);
-            var x = r.L + ((r.R - r.L) - wpx) / 2;
-            var y = r.B - (int)(WinTaskbar * dpi) - hpx - 8;
-            SetWindowPos(hwnd, new IntPtr(-1), x, y, wpx, hpx, 0x10);
+            // 1) primero se mueve al monitor del escritorio solo con la posición: así WPF adopta la escala (DPI) de ese monitor
+            //    (antes se fijaba el tamaño en píxeles con la escala del monitor principal y en la laptop de 150 % salía enorme)
+            SetWindowPos(hwnd, new IntPtr(-1), r.L + 20, r.T + 20, 0, 0, 0x0001 | 0x0010);   // NOSIZE | NOACTIVATE
+            Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+            // 2) tamaño en DIP con la escala ya correcta, sin pasar del alto disponible
+            var wdpi = VisualTreeHelper.GetDpi(w).DpiScaleX;
+            var availDip = ((r.B - r.T) - WinTaskbar * dpi - 24) / wdpi;
+            w.Height = Math.Max(300, Math.Min(700, availDip));
+            w.Width = Math.Min(640, Math.Max(320, ((r.R - r.L) - 24) / wdpi));
+            Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+            // 3) posición final: centrada y apoyada sobre la barra
+            if (GetWindowRect(hwnd, out var wr))
+            {
+                var x = r.L + ((r.R - r.L) - (wr.R - wr.L)) / 2;
+                var y = r.B - (int)(WinTaskbar * dpi) - (wr.B - wr.T) - 8;
+                SetWindowPos(hwnd, new IntPtr(-1), x, Math.Max(r.T, y), 0, 0, 0x0001 | 0x0010);
+            }
         }
         w.Activate();
         w.FocusSearch();
@@ -860,6 +903,16 @@ public sealed class DesktopWindow : Window
         PlaceDim();
     }
 
+    /// <summary>La capa de brillo debe quedar por encima de las ventanas internas (son ventanas aparte del mismo dueño).</summary>
+    private void RaiseDim()
+    {
+        if (_dim is { IsVisible: true })
+        {
+            var h = new WindowInteropHelper(_dim).Handle;
+            if (h != IntPtr.Zero) SetWindowPos(h, IntPtr.Zero, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+        }
+    }
+
     private void PlaceDim()
     {
         if (_dim == null || _brightnessValue >= 100) return;
@@ -881,6 +934,9 @@ public sealed class DesktopWindow : Window
     [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr h, int i, int v);
     [StructLayout(LayoutKind.Sequential)] private struct RECT { public int L, T, R, B; }
     [DllImport("user32.dll")] private static extern IntPtr GetFocus();
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+    [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr h, ref POINT p);
     [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr h);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);

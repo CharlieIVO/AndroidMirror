@@ -18,6 +18,7 @@ public partial class MainWindow
     }
 
     private volatile WheelTarget[] _wheelTargets = [];
+    private volatile IntPtr[] _deskGroup = [];   // (v2.1) ventana del escritorio + sus ventanas internas (todas son ventanas de Windows distintas)
     private volatile (IntPtr Hwnd, AppSession Session)[] _appHwnds = [];
     private HookThread? _wheelHook;
     private WheelSwiper? _mainSwiper;
@@ -46,6 +47,7 @@ public partial class MainWindow
         _appHwnds = _appSessions.Where(s => s.Window.IsLoaded).Select(s => (s.Window.Handle, s)).ToArray();
 
         _desktopHwnd = _shell?.Handle ?? IntPtr.Zero;
+        _deskGroup = _shell == null ? [] : [_shell.Handle, .._deskApps.Select(d => d.Frame.Handle)];
         var needed = _settings.WheelAsSwipe && list.Count > 0;
         if (needed && _wheelHook == null)
             _wheelHook = new HookThread(() => new MouseHook(OnWheelHook), "AndroidMirror rueda");
@@ -64,7 +66,7 @@ public partial class MainWindow
         var fg = KeyboardHook.ForegroundWindow;
         foreach (var t in _wheelTargets)
         {
-            if (t.Top != fg) continue;
+            if (t.Top != fg && !(t.StrictHit && Array.IndexOf(_deskGroup, fg) >= 0)) continue;
             if (t.StrictHit && WindowFromPoint(new POINT { X = x, Y = y }) != t.Child) continue;
             if (!GetWindowRect(t.Child, out var r) || x < r.Left || x >= r.Right || y < r.Top || y >= r.Bottom) return false;
             var horizontal = KeyboardHook.IsDown(0x10);   // Shift + rueda = horizontal (carruseles)

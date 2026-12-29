@@ -19,6 +19,8 @@ public static class LocStringsV21
         ["Todas las apps (Launchpad)"] = "All apps (Launchpad)",
         ["▶ Abriendo {0} en el escritorio…"] = "▶ Opening {0} on the desktop…",
         ["🖥 Escritorio de Android Mirror abierto. Usa el botón de apps (Launchpad / Inicio) para abrir apps."] = "🖥 Android Mirror desktop is open. Use the apps button (Launchpad / Start) to open apps.",
+        ["{0} solo admite este ancho: la ventana se ajustó a su límite (sin franjas negras)"] = "{0} only supports this width: the window was fitted to its limit (no black bars)",
+        ["Minimizar (la ventana queda en el dock; haz clic en su ícono para volver)"] = "Minimize (the window stays in the dock; click its icon to bring it back)",
         ["Océano"] = "Ocean",
         ["Atardecer"] = "Sunset",
         ["Bosque"] = "Forest",

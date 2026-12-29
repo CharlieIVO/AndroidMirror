@@ -148,6 +148,7 @@ public sealed class AppSettings
     public string DesktopStyle { get; set; } = "mac";               // mac | windows
     public string DesktopWallpaper { get; set; } = "preset:aurora";  // preset:<id> | ruta de una imagen
     public Dictionary<string, string> DesktopAppModes { get; set; } = [];   // por app: phone | tablet | pc (por defecto tablet)
+    public Dictionary<string, double[]> DesktopAppLimits { get; set; } = [];   // por app: [proporción ancho/alto, ancho máximo en dp]; [0, 0] = la app llena la ventana (sin límite)
     public Dictionary<string, int[]> DesktopFrames { get; set; } = [];      // por app: x, y, ancho, alto (en DIP del escritorio)
     public Dictionary<string, int> CameraOrientation { get; set; } = [];   // (v1.9) giro recordado por cámara (front / back)
     // (v1.9) Actualización automática desde GitHub

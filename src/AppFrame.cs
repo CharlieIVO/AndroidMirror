@@ -65,6 +65,8 @@ public sealed class AppFrame : IDisposable
     public event Action? Activated;
     /// <summary>Terminó de moverse o de cambiar de tamaño (guardar posición, reacomodar la app).</summary>
     public event Action? BoundsChanged;
+    /// <summary>Se está redimensionando con el ratón (varias veces por segundo): la app se reacomoda cuando el usuario hace una pausa.</summary>
+    public event Action? BoundsChanging;
 
     public AppFrame(IntPtr parent, string title, ImageSource? icon, (int X, int Y, int W, int H) bounds, string style,
                     Func<(int X, int Y, int W, int H)> area, Func<double> scale)
@@ -74,12 +76,15 @@ public sealed class AppFrame : IDisposable
         _scale = scale;
         _style = style;
         _titleText = title;
+        var origin = new POINT { X = bounds.X, Y = bounds.Y };
+        ClientToScreen(parent, ref origin);
         var p = new HwndSourceParameters("AMFrame", bounds.W, bounds.H)
         {
-            ParentWindow = parent,
-            PositionX = bounds.X,
-            PositionY = bounds.Y,
-            WindowStyle = unchecked((int)(0x40000000 | 0x10000000 | 0x04000000 | 0x02000000)),   // CHILD | VISIBLE | CLIPSIBLINGS | CLIPCHILDREN
+            ParentWindow = parent,   // con WS_POPUP el "padre" es el dueño: la ventana siempre queda encima del escritorio y se oculta con él
+            PositionX = origin.X,
+            PositionY = origin.Y,
+            WindowStyle = unchecked((int)0x80000000 | 0x10000000 | 0x02000000),   // POPUP | VISIBLE | CLIPCHILDREN
+            ExtendedWindowStyle = 0x00000080,                                      // TOOLWINDOW (sin botón en la barra de tareas de Windows)
         };
         _source = new HwndSource(p) { SizeToContent = SizeToContent.Manual };
         _source.AddHook(Hook);
@@ -88,8 +93,15 @@ public sealed class AppFrame : IDisposable
 
         BuildUi();
         _source.RootVisual = _root;
+        // sombra y esquinas redondeadas del propio Windows (DWM): fluido al mover, sin recortes manuales
+        var margins = new MARGINS { L = 1, R = 1, T = 1, B = 1 };
+        try { DwmExtendFrameIntoClientArea(_source.Handle, ref margins); } catch { /* sin DWM */ }
         ApplyRegion();
     }
+
+    /// <summary>Se está arrastrando o redimensionando con el ratón: los avisos de "cambió el tamaño" esperan al final.</summary>
+    public bool IsInteracting => _moving || _resizing;
+    private bool _resizing;
 
     // ---------------------------------------------------------------- Interfaz
 
@@ -142,17 +154,25 @@ public sealed class AppFrame : IDisposable
         UIElement[] caption;
         if (mac)
         {
-            Ellipse Dot(string color, string tip, Action click)
+            var glyphs = new List<TextBlock>();
+            UIElement Dot(string color, string tip, string glyph, Action click)
             {
-                var e = new Ellipse { Width = 13, Height = 13, Fill = (SolidColorBrush)new BrushConverter().ConvertFromString(color)!, Margin = new Thickness(0, 0, 8, 0), ToolTip = tip, Cursor = Cursors.Hand };
-                e.MouseLeftButtonUp += (_, ev) => { click(); ev.Handled = true; };
-                e.MouseLeftButtonDown += (_, ev) => ev.Handled = true;
-                return e;
+                var g = new Grid { Width = 13, Height = 13, Margin = new Thickness(0, 0, 8, 0), ToolTip = tip, Cursor = Cursors.Hand, Background = Brushes.Transparent };
+                g.Children.Add(new Ellipse { Fill = (SolidColorBrush)new BrushConverter().ConvertFromString(color)!, Stroke = new SolidColorBrush(Color.FromArgb(0x50, 0, 0, 0)), StrokeThickness = 0.5 });
+                var t = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 7, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromArgb(0xC0, 0, 0, 0)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+                glyphs.Add(t);
+                g.Children.Add(t);
+                g.MouseLeftButtonUp += (_, ev) => { click(); ev.Handled = true; };
+                g.MouseLeftButtonDown += (_, ev) => ev.Handled = true;
+                return g;
             }
-            var lights = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 8, 0) };
-            lights.Children.Add(Dot("#FF5F57", Loc.T("Cerrar"), () => CloseRequested?.Invoke()));
-            lights.Children.Add(Dot("#FEBC2E", Loc.T("Minimizar"), () => MinimizeRequested?.Invoke()));
-            lights.Children.Add(Dot("#28C840", Loc.T("Maximizar / restaurar"), ToggleMaximize));
+            var lights = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 8, 0), Background = Brushes.Transparent };
+            lights.Children.Add(Dot("#FF5F57", Loc.T("Cerrar"), "\uE711", () => CloseRequested?.Invoke()));
+            lights.Children.Add(Dot("#FEBC2E", Loc.T("Minimizar (la ventana queda en el dock; haz clic en su ícono para volver)"), "\uE921", () => MinimizeRequested?.Invoke()));
+            lights.Children.Add(Dot("#28C840", Loc.T("Maximizar / restaurar"), "\uE739", ToggleMaximize));
+            // como en macOS: al pasar el ratón por el grupo, los tres botones muestran su símbolo
+            lights.MouseEnter += (_, _) => { foreach (var gl in glyphs) gl.Visibility = Visibility.Visible; };
+            lights.MouseLeave += (_, _) => { foreach (var gl in glyphs) gl.Visibility = Visibility.Collapsed; };
             DockPanel.SetDock(lights, Dock.Left);
             caption = [lights];
         }
@@ -298,16 +318,17 @@ public sealed class AppFrame : IDisposable
             var rel = (double)(_dragCursor.X - _dragOrigin.X) / Math.Max(1, GetBounds().W);
             _restore = null; _snapped = false;
             var nx = (int)(_dragCursor.X - rs.W * rel);
-            SetWindowPos(Handle, IntPtr.Zero, nx, _dragOrigin.Y, rs.W, rs.H, 0x0004 | 0x0010);
+            Place(nx, _dragOrigin.Y, rs.W, rs.H, 0x0004 | 0x0010);
             ApplyRegion();
             _dragOrigin = (nx, _dragOrigin.Y);
         }
         var a = _area();
         GetRect(out var r);
         var w = r.Right - r.Left;
-        var x = Math.Clamp(_dragOrigin.X + c.X - _dragCursor.X, a.X - w + 100, a.X + a.W - 100);
+        // la ventana siempre queda completa dentro del escritorio (es una ventana de Windows aparte: no se puede recortar)
+        var x = Math.Clamp(_dragOrigin.X + c.X - _dragCursor.X, a.X, Math.Max(a.X, a.X + a.W - w));
         var y = Math.Clamp(_dragOrigin.Y + c.Y - _dragCursor.Y, a.Y, a.Y + Math.Max(0, a.H - (r.Bottom - r.Top)));
-        SetWindowPos(Handle, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010);   // NOSIZE | NOZORDER | NOACTIVATE
+        Place(x, y, 0, 0, 0x0001 | 0x0004 | 0x0010);   // NOSIZE | NOZORDER | NOACTIVATE
     }
 
     private void TitleUp(object sender, MouseButtonEventArgs e)
@@ -360,6 +381,7 @@ public sealed class AppFrame : IDisposable
             GetCursorPos(out start);
             orig = GetBounds();
             active = true;
+            _resizing = true;
             g.CaptureMouse();
             e.Handled = true;
         };
@@ -377,13 +399,17 @@ public sealed class AppFrame : IDisposable
             if (y < a.Y) { hh -= a.Y - y; y = a.Y; }                       // no sale por arriba
             if (y + hh > a.Y + a.H) hh = a.Y + a.H - y;                    // ni por debajo del escritorio (cubriría el dock)
             if (hh < MinHeight) hh = MinHeight;
+            if (x < a.X) { w -= a.X - x; x = a.X; }                        // ni fuera de los lados
+            if (x + w > a.X + a.W) w = a.X + a.W - x;
             if (ContentAspect > 0) ConstrainAspect(ref x, ref y, ref w, ref hh, orig, edge, a);
-            SetWindowPos(Handle, IntPtr.Zero, x, y, w, hh, 0x0004 | 0x0010);
+            Place(x, y, w, hh, 0x0004 | 0x0010);
+            BoundsChanging?.Invoke();
         };
         g.MouseLeftButtonUp += (_, _) =>
         {
             if (!active) return;
             active = false;
+            _resizing = false;
             g.ReleaseMouseCapture();
             _snapped = false; _restore = null;
             ApplyRegion();
@@ -431,8 +457,25 @@ public sealed class AppFrame : IDisposable
     public void BringToFront()
     {
         SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);   // HWND_TOP, NOMOVE | NOSIZE | NOACTIVATE
+        // que sea también la ventana activa de Windows (si no, el sondeo de foco la devolvería atrás); solo si el foco ya era de esta app
+        if (IsOurForeground() && GetForegroundWindow() != Handle) SetForegroundWindow(Handle);
         Activated?.Invoke();
         Screen.FocusChild();
+    }
+
+    private static bool IsOurForeground()
+    {
+        var fg = GetForegroundWindow();
+        if (fg == IntPtr.Zero) return false;
+        GetWindowThreadProcessId(fg, out var pid);
+        return pid == (uint)Environment.ProcessId;
+    }
+
+    /// <summary>Mueve la ventana (la del escritorio se movió): desplazamiento en píxeles de pantalla.</summary>
+    public void OffsetScreen(int dx, int dy)
+    {
+        GetWindowRect(Handle, out var r);
+        SetWindowPos(Handle, IntPtr.Zero, r.Left + dx, r.Top + dy, 0, 0, 0x0001 | 0x0004 | 0x0010);
     }
 
     /// <summary>Cambia posición y tamaño (se mantiene dentro del escritorio) y avisa para reacomodar la app.</summary>
@@ -446,11 +489,11 @@ public sealed class AppFrame : IDisposable
     private void SetBoundsCore(int x, int y, int w, int h)
     {
         var a = _area();
-        w = Math.Max(MinWidth, w);
+        w = Math.Clamp(w, MinWidth, Math.Max(MinWidth, a.W));
         h = Math.Clamp(h, MinHeight, Math.Max(MinHeight, a.H));
         y = Math.Clamp(y, a.Y, a.Y + Math.Max(0, a.H - h));
-        x = Math.Clamp(x, a.X - w + 100, a.X + Math.Max(0, a.W - 100));
-        SetWindowPos(Handle, IntPtr.Zero, x, y, w, h, 0x0004 | 0x0010);
+        x = Math.Clamp(x, a.X, a.X + Math.Max(0, a.W - w));
+        Place(x, y, w, h, 0x0004 | 0x0010);
         ApplyRegion();
     }
 
@@ -513,11 +556,9 @@ public sealed class AppFrame : IDisposable
     /// <summary>Esquinas redondeadas (la región de una ventana hija recorta su contenido).</summary>
     public void ApplyRegion()
     {
-        GetRect(out var r);
-        var w = r.Right - r.Left; var h = r.Bottom - r.Top;
-        var radius = (IsMaximized || _snapped) ? 0 : (int)(14 * _scale());
-        var rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, radius, radius);
-        SetWindowRgn(Handle, rgn, true);
+        // DWMWA_WINDOW_CORNER_PREFERENCE: 2 = redondeadas, 1 = rectas (maximizada / ajustada a un borde)
+        var pref = (IsMaximized || _snapped) ? 1 : 2;
+        try { DwmSetWindowAttribute(Handle, 33, ref pref, 4); } catch { /* Windows 10: esquinas rectas */ }
     }
 
     private IntPtr Hook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -527,9 +568,10 @@ public sealed class AppFrame : IDisposable
             case 0x0021:   // WM_MOUSEACTIVATE
                 BringToFront();
                 break;
-            case 0x0005:   // WM_SIZE
-                _root.Dispatcher.BeginInvoke(ApplyRegion, DispatcherPriority.Render);
+            case 0x0006:   // WM_ACTIVATE: el usuario cambió a esta ventana (clic, Alt+Tab…)
+                if ((wParam.ToInt64() & 0xFFFF) != 0) _root.Dispatcher.BeginInvoke(() => { Activated?.Invoke(); Screen.FocusChild(); }, DispatcherPriority.Input);
                 break;
+
         }
         return IntPtr.Zero;
     }
@@ -549,8 +591,21 @@ public sealed class AppFrame : IDisposable
     [DllImport("user32.dll")] private static extern bool ScreenToClient(IntPtr h, ref POINT p);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr h, int cmd);
-    [DllImport("user32.dll")] private static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redraw);
-    [DllImport("gdi32.dll")] private static extern IntPtr CreateRoundRectRgn(int l, int t, int r, int b, int w, int h);
+    [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr h, ref POINT p);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [StructLayout(LayoutKind.Sequential)] private struct MARGINS { public int L, R, T, B; }
+    [DllImport("dwmapi.dll")] private static extern int DwmExtendFrameIntoClientArea(IntPtr h, ref MARGINS m);
+    [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
+
+    /// <summary>SetWindowPos con posición en coordenadas del cliente del escritorio (la ventana es de nivel superior: usa pantalla).</summary>
+    private void Place(int x, int y, int w, int h, uint flags)
+    {
+        var p = new POINT { X = x, Y = y };
+        ClientToScreen(_parent, ref p);
+        SetWindowPos(Handle, IntPtr.Zero, p.X, p.Y, w, h, flags);
+    }
 
     /// <summary>Rectángulo de la ventana en coordenadas del padre.</summary>
     private void GetRect(out RECT r)

@@ -166,7 +166,7 @@ public sealed class ScrcpySession : IDisposable
                 WindowHandle = h;
                 return h;
             }
-            await Task.Delay(150, ct);
+            await Task.Delay(40, ct);
         }
         return IntPtr.Zero;
     }

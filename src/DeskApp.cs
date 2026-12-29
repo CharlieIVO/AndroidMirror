@@ -23,16 +23,19 @@ public sealed class DeskApp
     private readonly WheelSwiper _swiper;
     private readonly ScreenRecorder _recorder = new();
     private readonly DispatcherTimer _recTimer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private readonly DispatcherTimer _reflowTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
+    private readonly DispatcherTimer _reflowTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private ScrcpySession? _session;
     private ScrcpyControlClient? _control;
     private string _mode;
     private bool _landscape, _closing, _reflowing, _noDecor, _retriedNoDecor;
     private (int W, int H, int Dpi) _custom;
+    private double _limitAspect, _limitDp;   // apps que no llenan la ventana (p. ej. Mercado Libre: ancho máximo): proporción y ancho en dp que admiten
 
     public AppFrame Frame { get; private set; } = null!;
     public string Package => _app.Package;
-    public string Name => _app.Name;
+    private string _name;
+    public string Name => _name;
+    public void Rename(string name) { _name = name; Frame.Title = name; StateChanged?.Invoke(); }
     public string Serial { get; }
     public int DisplayId => _session?.VirtualDisplayId ?? 0;
     public string Mode => _mode;
@@ -54,12 +57,14 @@ public sealed class DeskApp
         _adbExe = adbExe;
         _serverFile = serverFile;
         _app = app;
+        _name = app.Name;
         _log = log;
         _phone = phoneSize.W > 0 ? (Math.Min(phoneSize.W, phoneSize.H), Math.Max(phoneSize.W, phoneSize.H)) : (1080, 2400);
         _landscape = settings.AppWindowLandscape.TryGetValue(app.Package, out var l) && l;
         _noDecor = settings.AppVdNoDecorSerials.Contains(serial);
         _mode = settings.DesktopAppModes.TryGetValue(app.Package, out var m) && m is "phone" or "tablet" or "pc" ? m : "tablet";
         _swiper = new WheelSwiper(EnsureControlAsync);
+        if (settings.DesktopAppLimits.TryGetValue(app.Package, out var lim) && lim.Length == 2 && lim[0] > 0.2) { _limitAspect = lim[0]; _limitDp = lim[1]; }
 
         Frame = desk.AddFrame(app.Name, icon, InitialBounds(index));
         Frame.MinWidth = 320;
@@ -73,7 +78,8 @@ public sealed class DeskApp
         Frame.CloseRequested += Close;
         Frame.MinimizeRequested += () => { Frame.Minimize(); _desk.ActivateTopmost(); StateChanged?.Invoke(); };
         Frame.Activated += () => StateChanged?.Invoke();
-        Frame.BoundsChanged += () => { ScheduleReflow(); StateChanged?.Invoke(); };
+        Frame.BoundsChanged += () => { ScheduleReflow(200); StateChanged?.Invoke(); };
+        Frame.BoundsChanging += () => ScheduleReflow(500);   // pausa mientras se arrastra el borde: se reacomoda sin esperar a soltar
         UpdatePhoneAspect();
         _reflowTimer.Tick += async (_, _) => { _reflowTimer.Stop(); await ReflowIfNeededAsync(); };
         _recTimer.Tick += (_, _) => Frame.SetToolContent("rec", _recorder.IsRecording ? "\uE71A" : "\uE7C8");
@@ -123,6 +129,15 @@ public sealed class DeskApp
         var (pw, ph) = Frame.ContentPixels();
         if (pw < 240 || ph < 240) return _custom.W > 0 ? _custom : (1280, 800, 200);
         var k = Math.Min(1.0, Math.Min(1920.0 / pw, 1200.0 / ph));
+        if (_limitAspect > 0)
+        {
+            // la app solo admite cierto ancho: la pantalla virtual toma SU proporción (llena la ventana, sin franjas negras) y la misma
+            // cantidad de dp de ancho, así se ve igual pero más nítida si la ventana es grande
+            var hh = Math.Min(ph * k, pw * k / _limitAspect);
+            var lh = Math.Max(320, (int)Math.Round(hh / 8) * 8);
+            var lw = Math.Max(320, (int)Math.Round(lh * _limitAspect / 8) * 8);
+            return (lw, lh, Math.Clamp((int)Math.Round(lw * 160.0 / _limitDp), 110, 480));
+        }
         var w = Math.Max(320, (int)Math.Round(pw * k / 8) * 8);
         var h = Math.Max(320, (int)Math.Round(ph * k / 8) * 8);
         // lado menor en dp: 600 (tablet) o 720 (PC, más contenido): con menos, Android usa el diseño de teléfono en una columna
@@ -135,7 +150,7 @@ public sealed class DeskApp
     private void UpdatePhoneAspect()
     {
         var s = CurrentSize();
-        Frame.ContentAspect = _mode == "phone" ? (double)s.W / s.H : 0;
+        Frame.ContentAspect = _mode == "phone" ? (double)s.W / s.H : _limitAspect;
         Frame.SetToolContent("mode", ModeLabel(_mode));
     }
 
@@ -143,11 +158,13 @@ public sealed class DeskApp
 
     private async Task StartAsync()
     {
+        if (_mode != "phone" && _limitAspect > 0) FitFrameToLimit();
         if (_mode != "phone") _custom = ComputeCustom();
         UpdatePhoneAspect();
         var ok = await LaunchAsync(first: true);
         if (!ok || _closing) return;
         Attached?.Invoke();
+        _ = ProbeLimitAsync();
         if (_settings.WheelAsSwipe) _ = _swiper.WarmUpAsync();
     }
 
@@ -156,6 +173,7 @@ public sealed class DeskApp
     {
         var (w, h, dpi) = CurrentSize();
         var old = _session;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             var session = ScrcpySession.Start(_scrcpyExe, _adbExe, new ScrcpyOptions
@@ -199,7 +217,8 @@ public sealed class DeskApp
                 if (first) Frame.SetWaitText(Loc.F("No se pudo abrir {0} en una ventana.", _app.Name));
                 return false;
             }
-            for (var i = 0; i < 15 && session.VirtualDisplayId <= 0; i++) await Task.Delay(100);
+            var tWin = clock.ElapsedMilliseconds;
+            for (var i = 0; i < 15 && session.VirtualDisplayId <= 0; i++) await Task.Delay(50);
             if (session.VirtualDisplayId <= 0)
             {
                 session.Stop();
@@ -217,10 +236,12 @@ public sealed class DeskApp
                 return false;
             }
             if (_noDecor && _settings.AppVdNoDecorSerials.Add(Serial)) _settings.Save();
+            var tVd = clock.ElapsedMilliseconds;
             await Frame.AttachAsync(hwnd);   // suelta la imagen anterior, si la había
             if (_control != null) { _ = _control.DisposeAsync(); _control = null; }
             if (old != null) { try { old.Stop(); } catch { /* ya terminó */ } }
             _log(Loc.F("🪟 {0} abierta en su propia ventana (pantalla virtual {1}).", _app.Name, session.VirtualDisplayId));
+            _log($"[{_name}] tiempos: ventana {tWin} ms, pantalla virtual {tVd} ms, total {clock.ElapsedMilliseconds} ms");
             return true;
         }
         catch (Exception ex)
@@ -230,10 +251,70 @@ public sealed class DeskApp
         }
     }
 
-    private void ScheduleReflow()
+    // ---------------------------------------------------------------- Apps con ancho máximo (p. ej. Mercado Libre)
+
+    /// <summary>La ventana conserva la proporción que admite la app (mismo alto que tenía).</summary>
+    private void FitFrameToLimit()
+    {
+        if (_limitAspect <= 0 || Frame.IsMaximized) return;
+        var b = Frame.GetBounds();
+        var cp = Frame.ContentPixels();
+        if (cp.H < 200) return;
+        var (ow, oh) = Frame.OuterFor((int)Math.Round(cp.H * _limitAspect), cp.H);
+        Frame.SetBounds(b.X, b.Y, ow, oh, notify: false);
+    }
+
+    /// <summary>
+    /// Pregunta al teléfono cuánto espacio ocupa realmente la app en su pantalla virtual. Si es mucho menos que la ventana
+    /// (la app limita su ancho y deja franjas negras), recuerda ese límite, ajusta la ventana a su proporción y avisa.
+    /// </summary>
+    private async Task ProbeLimitAsync()
+    {
+        if (_mode == "phone" || _closing || _settings.DesktopAppLimits.ContainsKey(_app.Package)) return;
+        await Task.Delay(3000);
+        if (_closing || DisplayId <= 0 || _mode == "phone") return;
+        try
+        {
+            var r = await _adb.ShellAsync(Serial, "dumpsys window windows", 25_000);
+            var b = ParseAppBounds(r.Output, DisplayId, _app.Package);
+            if (b == null) { _log($"[{_name}] no se pudo medir el área de la app"); return; }
+            var (w, h, dpi) = CurrentSize();
+            _log($"[{_name}] área de la app {b.Value.W}x{b.Value.H} en pantalla {w}x{h}");
+            var limited = b.Value.W < w * 0.92 || b.Value.H < h * 0.92;
+            if (!limited) { _settings.DesktopAppLimits[_app.Package] = [0, 0]; _settings.Save(); return; }
+            _limitAspect = (double)b.Value.W / b.Value.H;
+            _limitDp = b.Value.W * 160.0 / dpi;
+            _settings.DesktopAppLimits[_app.Package] = [_limitAspect, _limitDp];
+            _settings.Save();
+            await Frame.Dispatcher.InvokeAsync(() => { FitFrameToLimit(); _custom = ComputeCustom(); UpdatePhoneAspect(); });
+            Frame.ShowToast(Loc.F("{0} solo admite este ancho: la ventana se ajustó a su límite (sin franjas negras)", _name), 7);
+            await RestartAsync();
+            StateChanged?.Invoke();
+        }
+        catch (Exception ex) { _log($"[{_name}] medir área: {ex.Message}"); }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex BoundsRx = new(@"mBounds=Rect\((-?\d+), (-?\d+) - (-?\d+), (-?\d+)\)");
+
+    /// <summary>Del volcado de ventanas de Android: el área (mBounds) de la ventana principal de la app en esa pantalla.</summary>
+    internal static (int W, int H)? ParseAppBounds(string dump, int displayId, string package)
+    {
+        foreach (var block in dump.Split("  Window #"))
+        {
+            if (!block.Contains($"mDisplayId={displayId} ") || !block.Contains($" {package}/") || !block.Contains("BASE_APPLICATION")) continue;
+            var m = BoundsRx.Match(block);
+            if (!m.Success) continue;
+            int l = int.Parse(m.Groups[1].Value), t = int.Parse(m.Groups[2].Value), rr = int.Parse(m.Groups[3].Value), bb = int.Parse(m.Groups[4].Value);
+            if (rr - l > 100 && bb - t > 100) return (rr - l, bb - t);
+        }
+        return null;
+    }
+
+    private void ScheduleReflow(int idleMs = 200)
     {
         if (_mode == "phone" || _closing) return;
         _reflowTimer.Stop();
+        _reflowTimer.Interval = TimeSpan.FromMilliseconds(idleMs);
         _reflowTimer.Start();
     }
 
@@ -241,7 +322,6 @@ public sealed class DeskApp
     private async Task ReflowIfNeededAsync()
     {
         if (_mode == "phone" || _closing || _reflowing || Frame.IsMinimized || _session == null) return;
-        if (System.Windows.Input.Mouse.LeftButton == System.Windows.Input.MouseButtonState.Pressed) { _reflowTimer.Start(); return; }   // aún arrastrando
         var c = ComputeCustom();
         if (Math.Abs(c.W - _custom.W) <= Math.Max(16, _custom.W * 0.05) && Math.Abs(c.H - _custom.H) <= Math.Max(16, _custom.H * 0.05)) return;
         _reflowing = true;
@@ -339,12 +419,14 @@ public sealed class DeskApp
             var s = _desk.Scale;
             var (ow, oh) = Frame.OuterFor((int)((_mode == "pc" ? 1100 : 960) * s), (int)(640 * s));
             Frame.SetBounds(b.X, b.Y, Math.Max(b.W, ow), Math.Max(b.H, oh), notify: false);
+            if (_limitAspect > 0) FitFrameToLimit();
             _custom = ComputeCustom();
         }
         UpdatePhoneAspect();
         Frame.ShowToast(Loc.F("Tamaño de la app: {0}", ModeLabel(_mode)));
         await RestartAsync();
         StateChanged?.Invoke();
+        _ = ProbeLimitAsync();
     }
 
     private async Task RotateAsync()

@@ -40,7 +40,7 @@ public sealed class ExternalWindowHost : HwndHost
         _fitTimer.Stop();
         if (HasChild)
         {
-            try { SetParent(_child, IntPtr.Zero); } catch { /* ya se liberó */ }
+            try { ShowWindow(_child, 0); SetParent(_child, IntPtr.Zero); } catch { /* ya se liberó */ }   // oculta primero: si no, queda suelta en el escritorio de Windows
         }
         _child = IntPtr.Zero;
         DestroyWindow(hwnd.Handle);
@@ -81,6 +81,7 @@ public sealed class ExternalWindowHost : HwndHost
         _fitTimer.Stop();
         if (HasChild && _container != IntPtr.Zero)
         {
+            ShowWindow(_child, 0);   // oculta primero (si no, la ventana de scrcpy aparece suelta en el monitor principal hasta que se cierre)
             SetParent(_child, IntPtr.Zero);
         }
         _child = IntPtr.Zero;

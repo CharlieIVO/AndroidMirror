@@ -151,6 +151,7 @@ public partial class MainWindow
             Log(Loc.F("↩ {0} regresó a la pantalla del teléfono.", app.Name));
         };
         _deskApps.Add(d);
+        RefreshWheelTargets();
         EnsureKeyboardHook();
         _ = RefreshPhoneStatusAsync();
         ShellRefresh();
@@ -176,6 +177,8 @@ public partial class MainWindow
             return new ShellItem(pkg, name, icon, sess != null, sess != null && !minimized && ReferenceEquals(shell.ActiveFrame, sess.Frame), minimized, pinned);
         }
 
+        foreach (var s in running)   // si la ventana se abrió antes de conocer el nombre real, se corrige
+            if (cache.FirstOrDefault(a => a.Package == s.Package)?.Name is { Length: > 0 } real && real != s.Name) s.Rename(real);
         foreach (var pkg in _settings.FavoriteApps)
             items.Add(Make(pkg, running.FirstOrDefault(s => s.Package == pkg), true));
         foreach (var s in running.Where(s => !_settings.FavoriteApps.Contains(s.Package)))
@@ -199,6 +202,12 @@ public partial class MainWindow
         var sess = _deskApps.FirstOrDefault(s => s.Package == pkg && s.Serial == serial);
         if (sess == null)
         {
+            // sin la lista de apps el nombre salía como el último trozo del paquete ("whatsapp", "android"…): se carga antes de abrir
+            if (!_appsCache.ContainsKey(serial))
+            {
+                var all = await ListAppsAsync(serial);
+                if (all.Count > 0) _appsCache[serial] = all;
+            }
             var cache = _appsCache.TryGetValue(serial, out var l) ? l : [];
             var app = cache.FirstOrDefault(a => a.Package == pkg) ?? new PhoneApp(pkg.Split('.').LastOrDefault() ?? pkg, pkg, false);
             var icon = IconsFor(serial).TryGetCached(pkg) ?? AppIcons.Fallback(app.Name, pkg);
