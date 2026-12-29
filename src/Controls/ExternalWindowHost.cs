@@ -50,6 +50,7 @@ public sealed class ExternalWindowHost : HwndHost
     {
         if (_container == IntPtr.Zero || child == IntPtr.Zero) return;
         SetTopmost(child, false);
+        var previous = _child;
         _child = child;
 
         var style = GetWindowLong(child, GWL_STYLE);
@@ -67,6 +68,12 @@ public sealed class ExternalWindowHost : HwndHost
         FitChild();
         ShowWindow(child, SW_SHOW);
         _fitTimer.Start();
+        // (v2.1) cambio de sesión: la imagen anterior se suelta una vez que la nueva ya se ve
+        if (previous != IntPtr.Zero && previous != child && IsWindow(previous))
+        {
+            ShowWindow(previous, 0);
+            SetParent(previous, IntPtr.Zero);
+        }
     }
 
     public void Detach()

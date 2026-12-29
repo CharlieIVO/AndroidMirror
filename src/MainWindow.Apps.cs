@@ -95,6 +95,8 @@ public partial class MainWindow
     /// <summary>Abre una app en su propia ventana (pantalla virtual). Si ya está abierta, la trae al frente.</summary>
     private async Task OpenAppInWindowAsync(string serial, PhoneApp app, ImageSource icon)
     {
+        // (v2.1) con el escritorio abierto, las apps se abren dentro de él
+        if (_shell != null && _shellSerial == serial) { await OpenDeskAppAsync(serial, app, icon); return; }
         var existing = _appSessions.FirstOrDefault(s => s.Package == app.Package && s.Serial == serial);
         if (existing != null)
         {
@@ -108,7 +110,7 @@ public partial class MainWindow
             _phoneSizes[serial] = size;
         }
         var s = new AppSession(_adb, _settings, serial, ScrcpyExe, AdbExe, Path.Combine(_toolsDir, "scrcpy-server"),
-                               app, icon, size, AppWindowMaxSize(serial), LogFromAnyThread) { DesktopStyle = _shell != null };
+                               app, icon, size, AppWindowMaxSize(serial), LogFromAnyThread);
         s.PhoneCommand += cmd => _ = Safe(() => HandleAppPhoneCommandAsync(s, cmd));
         s.VolumeRequested += v => _ = Safe(() => SetVolumeAsync(v));
         s.Attached += RefreshWheelTargets;
@@ -117,7 +119,6 @@ public partial class MainWindow
         {
             _appSessions.Remove(s);
             RefreshWheelTargets();
-            ShellRefresh();
             Log(Loc.F("↩ {0} regresó a la pantalla del teléfono.", app.Name));
             if (_appSessions.Count == 0 && _streamWindow == null && _shell == null)
             {
@@ -133,10 +134,6 @@ public partial class MainWindow
         // (v1.8.2) Brillo por software: mismas preferencias que la transmisión principal
         s.Window.SetBrightness(_settings.Brightness);
         _ = RefreshPhoneStatusAsync();
-        s.Window.Activated += (_, _) => ShellRefresh();
-        s.Window.Deactivated += (_, _) => { _shellLastDeact = (s.Package, DateTime.Now); ShellRefresh(); };
-        s.Window.StateChanged += (_, _) => ShellRefresh();
-        ShellRefresh();
         Log(Loc.F("▶ Abriendo {0} en su propia ventana…", app.Name));
         // Si el ícono real aún no estaba listo, la ventana lo toma en cuanto se extraiga (barra de tareas incluida)
         IconsFor(serial).Request(app.Package, img => { if (s.Window.IsLoaded) s.Window.Icon = img; });

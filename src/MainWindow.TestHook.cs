@@ -131,10 +131,25 @@ public partial class MainWindow
         if (cmd == "shell") { if (TryGetReadySerial(out var shs)) await OpenShellAsync(shs); return; }
         if (cmd == "shellclose") { CloseShell(closeApps: true); return; }
         if (cmd.StartsWith("shellclick:")) { await ShellItemClickedAsync(cmd[11..]); return; }
-        if (cmd == "shelldesk") { ShellShowDesktop(); return; }
+        if (cmd == "shelldesk") { _shell?.ShowDesktopToggle(); return; }
+        if (cmd == "shellfs") { _shell?.ToggleFullScreen(); return; }
+        if (cmd == "launcher") { _shell?.ToggleLauncher(); return; }
+        if (cmd.StartsWith("shellstyle:")) { _shell?.SetStyle(cmd[11..]); return; }
+        if (cmd.StartsWith("shellmode:")) { _deskApps.FirstOrDefault(d => d.Package == cmd[10..])?.Frame.RaiseTool("mode"); return; }
+        if (cmd.StartsWith("shellmove:"))   // shellmove:paquete:x:y:w:h (en DIP del escritorio)
+        {
+            var p = cmd[10..].Split(":");
+            var d = _deskApps.FirstOrDefault(x => x.Package == p[0]);
+            if (d != null && _shell != null)
+            {
+                var a = _shell.AreaPx(); var s = _shell.Scale;
+                d.Frame.SetBounds(a.X + (int)(int.Parse(p[1]) * s), a.Y + (int)(int.Parse(p[2]) * s), (int)(int.Parse(p[3]) * s), (int)(int.Parse(p[4]) * s));
+            }
+            return;
+        }
         if (cmd == "shellstate")
         {
-            Log($"[prueba] escritorio={_shell != null} apps={string.Join(",", _appSessions.Select(a => a.Package + (a.Window.WindowState == System.Windows.WindowState.Minimized ? "(min)" : a.Window.IsActive ? "(act)" : "") + (a.Window.IsDesktopStyle ? "[esc]" : "")))}");
+            Log($"[prueba] escritorio={_shell != null} estilo={_shell?.Style} fullscreen={_shell?.IsFullScreen} apps=" + string.Join(" | ", _deskApps.Select(a => { var b = a.Frame.GetBounds(); var c = a.Frame.ContentPixels(); return $"{a.Package}[{a.Mode}]{(a.Frame.IsMinimized ? "(min)" : ReferenceEquals(_shell?.ActiveFrame, a.Frame) ? "(act)" : "")}@{b.X},{b.Y} {b.W}x{b.H} contenido={c.W}x{c.H} display={a.DisplayId}"; })));
             return;
         }
         if (cmd == "camera:close") { _cameraWindow?.Close(); return; }

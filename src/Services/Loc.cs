@@ -22,7 +22,8 @@ public static class Loc
     /// <summary>Traduce un texto en español al idioma actual.</summary>
     public static string T(string es) =>
         IsEnglish && (LocStrings.En.TryGetValue(es, out var en) || LocStringsV14.En.TryGetValue(es, out en)
-                      || LocStringsV15.En.TryGetValue(es, out en) || LocStringsV18.En.TryGetValue(es, out en)) ? en : es;
+                      || LocStringsV15.En.TryGetValue(es, out en) || LocStringsV18.En.TryGetValue(es, out en)
+                      || LocStringsV21.En.TryGetValue(es, out en)) ? en : es;
 
     /// <summary>Traduce y aplica string.Format.</summary>
     public static string F(string es, params object?[] args) => string.Format(T(es), args);

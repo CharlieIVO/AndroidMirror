@@ -1,34 +1,43 @@
+﻿using System.IO;
 using System.Windows;
+using System.Windows.Media;
 using AndroidMirror.Services;
 
 namespace AndroidMirror;
 
-// (v2.0) Escritorio de Android Mirror: barra de tareas + menú Inicio propios; cada app en su ventana de Windows.
+// (v2.1) Escritorio de Android Mirror: UNA ventana (normal o pantalla completa) con fondo, dock / barra de tareas y
+// ventanas internas donde se abren las apps del teléfono.
 public partial class MainWindow
 {
-    private DesktopShell? _shell;
+    private DesktopWindow? _shell;
     private string? _shellSerial;
-    private readonly List<AppSession> _shellMinimized = [];
-    private (string Package, DateTime At) _shellLastDeact;
+    private readonly List<DeskApp> _deskApps = [];
     private List<string>? _shellRestore;
+    private volatile IntPtr _desktopHwnd;
 
-    /// <summary>Abre el escritorio para el teléfono indicado (barra de tareas abajo y apps en sus propias ventanas).</summary>
+    /// <summary>Abre el escritorio para el teléfono indicado.</summary>
     private async Task OpenShellAsync(string serial)
     {
-        if (_shell != null) { return; }
+        if (_shell != null) { _shell.Activate(); return; }
         _shellSerial = serial;
-        var shell = new DesktopShell(_settings);
+        var shell = new DesktopWindow(_settings);
         _shell = shell;
+        try
+        {
+            var mainHwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (mainHwnd != IntPtr.Zero) shell.PlaceOnWorkArea(System.Windows.Forms.Screen.FromHandle(mainHwnd).WorkingArea);
+        }
+        catch { /* se queda centrada en el monitor principal */ }
 
         shell.ItemClicked += pkg => _ = Safe(() => ShellItemClickedAsync(pkg));
-        shell.ItemCloseRequested += pkg => _appSessions.FirstOrDefault(s => s.Package == pkg && s.Serial == serial)?.Close();
+        shell.ItemCloseRequested += pkg => _deskApps.FirstOrDefault(s => s.Package == pkg && s.Serial == serial)?.Close();
         shell.ItemPinToggled += pkg =>
         {
             if (!_settings.FavoriteApps.Remove(pkg)) _settings.FavoriteApps.Add(pkg);
             _settings.Save();
             ShellRefresh();
         };
-        shell.ShowDesktopRequested += ShellShowDesktop;
+        shell.ActiveChanged += ShellRefresh;
         shell.Command += cmd => _ = Safe(() => ShellCommandAsync(cmd));
         shell.VolumeRequested += v => _ = Safe(() => SetVolumeAsync(v));
         shell.BrightnessChanged += v =>
@@ -63,13 +72,14 @@ public partial class MainWindow
         });
 
         shell.Show();
+        _desktopHwnd = shell.Handle;
         EnsureKeyboardHook();
         EnsureStatusTimer();
         _ = RefreshPhoneStatusAsync();
-        Log(Loc.T("🖥 Escritorio de Android Mirror abierto. Usa Inicio (abajo a la izquierda) para abrir apps."));
+        Log(Loc.T("🖥 Escritorio de Android Mirror abierto. Usa el botón de apps (Launchpad / Inicio) para abrir apps."));
         ShellRefresh();
 
-        // lista de apps (nombres e íconos para la barra y el menú Inicio)
+        // lista de apps (nombres e íconos para el dock y el Launchpad)
         await LoadAppsIntoAsync(start, serial);
         ShellRefresh();
     }
@@ -78,16 +88,18 @@ public partial class MainWindow
     private void CloseShell(bool closeApps)
     {
         if (_shell is not { } shell) return;
-        if (closeApps) foreach (var s in _appSessions.ToList()) s.Close();
+        if (closeApps) foreach (var s in _deskApps.ToList()) s.Close();
         shell.Close();
     }
 
-    private void OnShellClosed(DesktopShell shell)
+    private void OnShellClosed(DesktopWindow shell)
     {
         if (!ReferenceEquals(_shell, shell)) return;
         var serial = _shellSerial;
         var restore = _shellRestore;
         _shellRestore = null;
+        // las apps que seguían abiertas en el escritorio regresan al teléfono
+        foreach (var s in _deskApps.ToList()) s.Close();
         if (serial != null && restore != null)
             _ = Safe(async () =>
             {
@@ -96,7 +108,8 @@ public partial class MainWindow
             });
         _shell = null;
         _shellSerial = null;
-        _shellMinimized.Clear();
+        _desktopHwnd = IntPtr.Zero;
+        RefreshWheelTargets();
         if (_appSessions.Count == 0 && _streamWindow == null)
         {
             RemoveKeyboardHook();
@@ -109,22 +122,58 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>Vuelve a dibujar la barra de tareas (apps fijadas + abiertas, cuál está activa o minimizada).</summary>
+    /// <summary>Abre una app dentro del escritorio (ventana interna). Si ya está abierta, la trae al frente.</summary>
+    private async Task OpenDeskAppAsync(string serial, PhoneApp app, ImageSource icon)
+    {
+        if (_shell is not { } shell) return;
+        var existing = _deskApps.FirstOrDefault(s => s.Package == app.Package && s.Serial == serial);
+        if (existing != null)
+        {
+            if (existing.Frame.IsMinimized) existing.Frame.Restore(); else existing.Frame.BringToFront();
+            return;
+        }
+        if (!_phoneSizes.TryGetValue(serial, out var size))
+        {
+            size = await _adb.GetCurrentSizeAsync(serial) ?? (1080, 2400);
+            _phoneSizes[serial] = size;
+        }
+        if (!ReferenceEquals(_shell, shell)) return;   // se cerró el escritorio mientras tanto
+        var d = new DeskApp(shell, _adb, _settings, serial, ScrcpyExe, AdbExe, Path.Combine(_toolsDir, "scrcpy-server"),
+                            app, icon, size, _deskApps.Count, LogFromAnyThread);
+        d.PhoneCommand += cmd => _ = Safe(() => ShellCommandAsync(cmd));
+        d.Attached += RefreshWheelTargets;
+        d.StateChanged += ShellRefresh;
+        d.Closed += () =>
+        {
+            _deskApps.Remove(d);
+            RefreshWheelTargets();
+            ShellRefresh();
+            Log(Loc.F("↩ {0} regresó a la pantalla del teléfono.", app.Name));
+        };
+        _deskApps.Add(d);
+        EnsureKeyboardHook();
+        _ = RefreshPhoneStatusAsync();
+        ShellRefresh();
+        Log(Loc.F("▶ Abriendo {0} en el escritorio…", app.Name));
+        IconsFor(serial).Request(app.Package, img => d.Frame.SetIcon(img));
+    }
+
+    /// <summary>Vuelve a dibujar el dock (apps fijadas + abiertas, cuál está activa o minimizada).</summary>
     private void ShellRefresh()
     {
         if (_shell is not { } shell || _shellSerial is not { } serial) return;
         var cache = _appsCache.TryGetValue(serial, out var l) ? l : [];
         var icons = IconsFor(serial);
-        var running = _appSessions.Where(s => s.Serial == serial).ToList();
+        var running = _deskApps.Where(s => s.Serial == serial).ToList();
         var items = new List<ShellItem>();
 
-        ShellItem Make(string pkg, AppSession? sess, bool pinned)
+        ShellItem Make(string pkg, DeskApp? sess, bool pinned)
         {
             var name = cache.FirstOrDefault(a => a.Package == pkg)?.Name ?? sess?.Name ?? (pkg.Split('.').LastOrDefault() ?? pkg);
-            var icon = icons.TryGetCached(pkg) ?? sess?.Window.Icon ?? AppIcons.Fallback(name, pkg);
+            var icon = icons.TryGetCached(pkg) ?? AppIcons.Fallback(name, pkg);
             if (icons.TryGetCached(pkg) == null) icons.Request(pkg, _ => ShellRefreshSoon());
-            return new ShellItem(pkg, name, icon, sess != null, sess?.Window.IsActive == true,
-                                 sess?.Window.WindowState == WindowState.Minimized, pinned);
+            var minimized = sess?.Frame.IsMinimized == true;
+            return new ShellItem(pkg, name, icon, sess != null, sess != null && !minimized && ReferenceEquals(shell.ActiveFrame, sess.Frame), minimized, pinned);
         }
 
         foreach (var pkg in _settings.FavoriteApps)
@@ -146,62 +195,20 @@ public partial class MainWindow
 
     private async Task ShellItemClickedAsync(string pkg)
     {
-        if (_shellSerial is not { } serial) return;
-        var sess = _appSessions.FirstOrDefault(s => s.Package == pkg && s.Serial == serial);
+        if (_shellSerial is not { } serial || _shell is not { } shell) return;
+        var sess = _deskApps.FirstOrDefault(s => s.Package == pkg && s.Serial == serial);
         if (sess == null)
         {
             var cache = _appsCache.TryGetValue(serial, out var l) ? l : [];
             var app = cache.FirstOrDefault(a => a.Package == pkg) ?? new PhoneApp(pkg.Split('.').LastOrDefault() ?? pkg, pkg, false);
             var icon = IconsFor(serial).TryGetCached(pkg) ?? AppIcons.Fallback(app.Name, pkg);
-            await OpenAppInWindowAsync(serial, app, icon);
+            await OpenDeskAppAsync(serial, app, icon);
             return;
         }
-        var w = sess.Window;
-        Log($"[escritorio] clic en {pkg}: minimizada={w.WindowState == WindowState.Minimized} activa={w.IsActive}");
-        if (w.WindowState == WindowState.Minimized) { w.WindowState = WindowState.Normal; ForceForeground(w); }
-        // al hacer clic en la barra Windows puede desactivar la ventana justo antes: se cuenta como "estaba activa"
-        else if (w.IsActive || (_shellLastDeact.Package == pkg && DateTime.Now - _shellLastDeact.At < TimeSpan.FromMilliseconds(400)))
-            w.WindowState = WindowState.Minimized;
-        else ForceForeground(w);
-        ShellRefresh();
-    }
-
-    /// <summary>
-    /// Trae una ventana al frente aunque Windows no nos deje (la barra no se activa al hacer clic, así que el
-    /// foreground sigue siendo de otra app): se acopla momentáneamente al hilo de la ventana que está al frente.
-    /// </summary>
-    private static void ForceForeground(Window w)
-    {
-        var hwnd = new System.Windows.Interop.WindowInteropHelper(w).Handle;
-        if (hwnd == IntPtr.Zero) { w.Activate(); return; }
-        var fg = NativeShell.GetForegroundWindow();
-        var fgThread = fg == IntPtr.Zero ? 0 : NativeShell.GetWindowThreadProcessId(fg, out _);
-        var me = NativeShell.GetCurrentThreadId();
-        var attached = fgThread != 0 && fgThread != me && NativeShell.AttachThreadInput(me, fgThread, true);
-        try
-        {
-            NativeShell.ShowWindow(hwnd, 9);   // SW_RESTORE
-            NativeShell.BringWindowToTop(hwnd);
-            NativeShell.SetForegroundWindow(hwnd);
-        }
-        finally { if (attached) NativeShell.AttachThreadInput(me, fgThread, false); }
-        w.Activate();
-    }
-
-    /// <summary>Franja de la derecha: minimiza todas las ventanas; otra vez las restaura.</summary>
-    private void ShellShowDesktop()
-    {
-        var open = _appSessions.Where(s => s.Window.WindowState != WindowState.Minimized).ToList();
-        if (open.Count > 0)
-        {
-            _shellMinimized.Clear();
-            foreach (var s in open) { _shellMinimized.Add(s); s.Window.WindowState = WindowState.Minimized; }
-        }
-        else
-        {
-            foreach (var s in _shellMinimized.Where(s => _appSessions.Contains(s))) s.Window.WindowState = WindowState.Normal;
-            _shellMinimized.Clear();
-        }
+        var f = sess.Frame;
+        if (f.IsMinimized) f.Restore();
+        else if (ReferenceEquals(shell.ActiveFrame, f)) { f.Minimize(); shell.ActivateTopmost(); }
+        else f.BringToFront();
         ShellRefresh();
     }
 
@@ -214,7 +221,7 @@ public partial class MainWindow
             case "camera": OpenCameraWindow(); return;
             case "help": ShowHelp(); return;
             case "exit": CloseShell(closeApps: true); return;
-            case "apps": return;
+            case "apps": _shell?.ToggleLauncher(); return;
             case "mute": await HandleStreamCommandAsync("mute"); return;
             case "screenpower":
                 await ToggleScreenPowerAsync();
@@ -228,15 +235,4 @@ public partial class MainWindow
             _ = Task.Delay(400).ContinueWith(_ => Dispatcher.InvokeAsync(RefreshPhoneStatusAsync));
         }
     }
-}
-
-internal static class NativeShell
-{
-    [System.Runtime.InteropServices.DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
-    [System.Runtime.InteropServices.DllImport("user32.dll")] internal static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-    [System.Runtime.InteropServices.DllImport("kernel32.dll")] internal static extern uint GetCurrentThreadId();
-    [System.Runtime.InteropServices.DllImport("user32.dll")] internal static extern bool AttachThreadInput(uint a, uint b, bool attach);
-    [System.Runtime.InteropServices.DllImport("user32.dll")] internal static extern bool BringWindowToTop(IntPtr h);
-    [System.Runtime.InteropServices.DllImport("user32.dll")] internal static extern bool SetForegroundWindow(IntPtr h);
-    [System.Runtime.InteropServices.DllImport("user32.dll")] internal static extern bool ShowWindow(IntPtr h, int cmd);
 }

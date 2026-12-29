@@ -180,6 +180,14 @@ public partial class MainWindow
             }
         }
 
+        // (v2.1) Escritorio de una sola ventana: F11 pantalla completa, F1 ayuda, Esc sale de pantalla completa
+        if (down && _desktopHwnd != IntPtr.Zero && vk is 0x7A or 0x70 or 0x1B && KeyboardHook.ForegroundWindow == _desktopHwnd)
+        {
+            if (vk == 0x7A) { Dispatcher.BeginInvoke(() => _shell?.ToggleFullScreen()); return true; }
+            if (vk == 0x70) { Dispatcher.BeginInvoke(ShowHelp); return true; }
+            if (vk == 0x1B && _shell?.IsFullScreen == true) { Dispatcher.BeginInvoke(() => _shell?.ToggleFullScreen()); return true; }
+        }
+
         if (!StreamInFront) return false;
 
         if (down)

@@ -144,6 +144,11 @@ public sealed class AppSettings
     public string CameraFacing { get; set; } = "back";
     public HashSet<string> AppVdNoDecorSerials { get; set; } = [];   // (v1.9.2) teléfonos que necesitan la pantalla virtual sin decoraciones (p. ej. Samsung)
     public Dictionary<string, string> AppWindowModes { get; set; } = [];   // (v2.0) por app: phone | tablet | pc (la app se reacomoda al tamaño de la ventana)
+    // (v2.1) Escritorio de una sola ventana
+    public string DesktopStyle { get; set; } = "mac";               // mac | windows
+    public string DesktopWallpaper { get; set; } = "preset:aurora";  // preset:<id> | ruta de una imagen
+    public Dictionary<string, string> DesktopAppModes { get; set; } = [];   // por app: phone | tablet | pc (por defecto tablet)
+    public Dictionary<string, int[]> DesktopFrames { get; set; } = [];      // por app: x, y, ancho, alto (en DIP del escritorio)
     public Dictionary<string, int> CameraOrientation { get; set; } = [];   // (v1.9) giro recordado por cámara (front / back)
     // (v1.9) Actualización automática desde GitHub
     public bool UpdateCheckOnStart { get; set; } = true;     // buscar al iniciar (y preguntar)

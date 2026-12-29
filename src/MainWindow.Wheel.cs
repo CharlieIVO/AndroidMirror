@@ -14,6 +14,7 @@ public partial class MainWindow
         public IntPtr Child;      // ventana de scrcpy (donde se ve el teléfono)
         public required WheelSwiper Swiper;
         public required Func<(int W, int H)> DeviceSize;
+        public bool StrictHit;    // (v2.1) varias ventanas internas comparten la ventana de arriba: la rueda va a la que está bajo el cursor
     }
 
     private volatile WheelTarget[] _wheelTargets = [];
@@ -38,10 +39,13 @@ public partial class MainWindow
         }
         foreach (var app in _appSessions)
             if (app.GetWheelTarget() is { } t) list.Add(t);
+        foreach (var d in _deskApps)
+            if (d.GetWheelTarget() is { } t2) list.Add(t2);
         _wheelTargets = list.ToArray();
         // ventanas de apps para los atajos F8 / F11 / F1 (el gancho de teclado corre en otro hilo)
         _appHwnds = _appSessions.Where(s => s.Window.IsLoaded).Select(s => (s.Window.Handle, s)).ToArray();
 
+        _desktopHwnd = _shell?.Handle ?? IntPtr.Zero;
         var needed = _settings.WheelAsSwipe && list.Count > 0;
         if (needed && _wheelHook == null)
             _wheelHook = new HookThread(() => new MouseHook(OnWheelHook), "AndroidMirror rueda");
@@ -61,6 +65,7 @@ public partial class MainWindow
         foreach (var t in _wheelTargets)
         {
             if (t.Top != fg) continue;
+            if (t.StrictHit && WindowFromPoint(new POINT { X = x, Y = y }) != t.Child) continue;
             if (!GetWindowRect(t.Child, out var r) || x < r.Left || x >= r.Right || y < r.Top || y >= r.Bottom) return false;
             var horizontal = KeyboardHook.IsDown(0x10);   // Shift + rueda = horizontal (carruseles)
             Dispatcher.BeginInvoke(() => HandleWheel(t, value, horizontal, x, y, r));
@@ -115,4 +120,6 @@ public partial class MainWindow
     internal struct RECT { public int Left, Top, Right, Bottom; }
 
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(POINT p);
 }

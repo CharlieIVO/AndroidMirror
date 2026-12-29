@@ -113,6 +113,7 @@ public sealed class AppsView : UserControl
         bottom.Children.Add(_iconsCheck);
         _status.FontSize = 12;
         _status.VerticalAlignment = VerticalAlignment.Center;
+        _status.TextTrimming = TextTrimming.CharacterEllipsis;   // en el menú Inicio (ventana angosta) no se encima con "Íconos reales"
         _status.SetResourceReference(TextBlock.ForegroundProperty, "AmText2");
         bottom.Children.Add(_status);
         DockPanel.SetDock(bottom, Dock.Bottom);
